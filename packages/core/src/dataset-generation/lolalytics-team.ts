@@ -1,5 +1,6 @@
-import { retry } from "../utils";
-import { type LolalyticsRole } from "./roles";
+import { type DatasetFetch, fetchJson } from "./http";
+import { type LolalyticsRole } from "./lolalytics-roles";
+import { type LolalyticsTier } from "./lolalytics-tiers";
 
 export type LolalyticsChampion2Response = {
     team_h: string[];
@@ -20,13 +21,21 @@ export type Team = {
     jungle: Array<number[]>;
 };
 
-export async function getLolalyticsQwikChampion2(
-    patch: string,
-    championId: string,
-    role?: LolalyticsRole,
-    // matchupId?: string,
-    // matchupRole?: LolalyticsRole
-) {
+export async function getLolalyticsQwikChampion2({
+    fetch,
+    tier,
+    patch,
+    championId,
+    role,
+    signal,
+}: {
+    fetch: DatasetFetch;
+    tier: LolalyticsTier;
+    patch: string;
+    championId: string;
+    role?: LolalyticsRole;
+    signal?: AbortSignal;
+}) {
     championId = championId.toLowerCase();
     if (championId === "monkeyking") {
         championId = "wukong";
@@ -38,7 +47,7 @@ export async function getLolalyticsQwikChampion2(
     const queryParams = new URLSearchParams();
     queryParams.append("ep", "build-team");
     queryParams.append("v", "1");
-    queryParams.append("tier", "emerald_plus");
+    queryParams.append("tier", tier);
     queryParams.append("queue", "ranked");
     queryParams.append("region", "all");
     queryParams.append("patch", patch);
@@ -49,11 +58,9 @@ export async function getLolalyticsQwikChampion2(
     //     queryParams.append("vslane", matchupRole);
     // }
 
-    const res = await retry(() =>
-        fetch(`https://a1.lolalytics.com/mega/?${queryParams.toString()}`),
+    return fetchJson<LolalyticsChampion2Response>(
+        fetch,
+        `https://a1.lolalytics.com/mega/?${queryParams.toString()}`,
+        signal,
     );
-
-    const json = (await res.json()) as LolalyticsChampion2Response;
-
-    return json;
 }

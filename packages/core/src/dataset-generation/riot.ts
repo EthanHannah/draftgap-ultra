@@ -1,8 +1,10 @@
-export async function getVersions() {
-    const res = await fetch(
+import { type DatasetFetch, fetchJson } from "./http";
+
+export async function getVersions(fetch: DatasetFetch) {
+    const json = await fetchJson<string[]>(
+        fetch,
         "https://ddragon.leagueoflegends.com/api/versions.json",
     );
-    const json = (await res.json()) as string[];
 
     return json;
 }
@@ -14,11 +16,15 @@ export type RiotChampion = {
     i18n: Record<string, { name: string }>;
 };
 
-export async function getChampions(version: string, locale = "en_US") {
-    const res = await fetch(
+export async function getChampions(
+    fetch: DatasetFetch,
+    version: string,
+    locale = "en_US",
+) {
+    const json = await fetchJson<{ data: Record<string, RiotChampion> }>(
+        fetch,
         `https://ddragon.leagueoflegends.com/cdn/${version}/data/${locale}/champion.json`,
     );
-    const json = (await res.json()) as { data: Record<string, RiotChampion> };
 
     return Object.values(json.data)
         .filter((v) => !v.id.startsWith("Jade_"))
@@ -50,11 +56,11 @@ export type RiotRune = {
     longDesc: string;
 };
 
-export async function getRunes(version: string) {
-    const res = await fetch(
+export async function getRunes(fetch: DatasetFetch, version: string) {
+    const json = await fetchJson<RiotRunePath[]>(
+        fetch,
         `https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/runesReforged.json`,
     );
-    const json = (await res.json()) as RiotRunePath[];
 
     return json;
 }
@@ -66,11 +72,11 @@ export type RiotItem = {
     };
 };
 
-export async function getItems(version: string) {
-    const res = await fetch(
+export async function getItems(fetch: DatasetFetch, version: string) {
+    const json = await fetchJson<{ data: Record<string, RiotItem> }>(
+        fetch,
         `https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/item.json`,
     );
-    const json = (await res.json()) as { data: Record<string, RiotItem> };
 
     return json.data;
 }
@@ -80,13 +86,13 @@ export type RiotSummonerSpell = {
     key: string;
 };
 
-export async function getSummonerSpells(version: string) {
-    const res = await fetch(
+export async function getSummonerSpells(fetch: DatasetFetch, version: string) {
+    const json = await fetchJson<{
+        data: Record<string, RiotSummonerSpell>;
+    }>(
+        fetch,
         `https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/summoner.json`,
     );
-    const json = (await res.json()) as {
-        data: Record<string, RiotSummonerSpell>;
-    };
 
     return json.data;
 }

@@ -40,6 +40,10 @@ import { buttonVariants } from "./components/common/Button";
 import { cn } from "./utils/style";
 import { formatPatch } from "./utils/strings";
 import { LanguageDropdownMenu } from "./components/LanguageMenu";
+import {
+    DEFAULT_LOLALYTICS_TIER,
+    displayNameByLolalyticsTier,
+} from "@draftgap/core/src/dataset-generation/lolalytics-tiers";
 
 const AnalysisView = lazy(
     () => import("./components/views/analysis/AnalysisView"),
@@ -53,7 +57,7 @@ const BuildsView = lazy(() =>
 const App: Component = () => {
     const { config } = useUser();
     const { currentDraftView, setCurrentDraftView } = useDraftView();
-    const { dataset, isLoaded } = useDataset();
+    const { dataset, isLoaded, source } = useDataset();
     const { analysisPick, setAnalysisPick, showAnalysisPick } =
         useDraftAnalysis();
     const { startLolClientIntegration, stopLolClientIntegration } =
@@ -71,6 +75,13 @@ const App: Component = () => {
     const [showSettings, setShowSettings] = createSignal(false);
     const [showFAQ, setShowFAQ] = createSignal(false);
     const [showDownloadModal, setShowDownloadModal] = createSignal(false);
+
+    const datasetLabel = () => {
+        const current = source();
+        return current?.type === "local"
+            ? `${displayNameByLolalyticsTier[current.meta.tier]} (local)`
+            : displayNameByLolalyticsTier[DEFAULT_LOLALYTICS_TIER];
+    };
 
     const timeAgo = () =>
         dataset()
@@ -235,7 +246,10 @@ const App: Component = () => {
                 </h1>
                 <div class="flex items-center gap-4">
                     <div class="text-xs text-neutral-400 hidden md:flex flex-col text-right uppercase">
-                        <span>Patch {formatPatch(dataset()?.version)}</span>
+                        <span>
+                            Patch {formatPatch(dataset()?.version)} ·{" "}
+                            {datasetLabel()}
+                        </span>
                         <span>Last updated {timeAgo()}</span>
                     </div>
                     <Dialog

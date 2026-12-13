@@ -35,6 +35,9 @@ const DEFAULT_CONFIG: DraftGapConfig = {
     hideLimitedEvidencePicks: false,
     language: "en_US",
 
+    // DATA
+    localDatasetTier: null,
+
     // MISC
     defaultStatsSite: "lolalytics",
     lolalyticsTimeRange: "current-patch",

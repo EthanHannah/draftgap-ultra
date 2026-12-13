@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::async_runtime::Mutex;
 mod builds;
+mod local_datasets;
 mod lolalytics;
 
 struct AppState {
@@ -189,6 +190,10 @@ fn main() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(state)
         .manage(builds::BuildClient::new().expect("Could not build Lolalytics client"))
+        .manage(
+            local_datasets::DatasetHttpClient::new()
+                .expect("Could not build dataset download client"),
+        )
         .invoke_handler(tauri::generate_handler![
             get_champ_select_session,
             get_current_summoner,
@@ -197,7 +202,15 @@ fn main() {
             builds::fetch_lolalytics_build,
             builds::fetch_lolalytics_item_sets,
             lolalytics::update_lolalytics_view,
-            lolalytics::close_lolalytics_view
+            lolalytics::close_lolalytics_view,
+            local_datasets::dataset_http_get,
+            local_datasets::begin_local_dataset,
+            local_datasets::write_local_dataset_file,
+            local_datasets::commit_local_dataset,
+            local_datasets::discard_local_dataset_download,
+            local_datasets::read_local_dataset_file,
+            local_datasets::list_local_datasets,
+            local_datasets::delete_local_dataset
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

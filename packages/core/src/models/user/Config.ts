@@ -1,4 +1,5 @@
 import { RiskLevel } from "../../risk/risk-level";
+import type { LolalyticsTier } from "../../dataset-generation/lolalytics-tiers";
 
 export const DEFAULT_RECOMMENDATION_MIN_GAMES = 5000;
 
@@ -33,6 +34,10 @@ export type DraftGapConfig = {
     showAdvancedWinrates: boolean;
     hideLimitedEvidencePicks: boolean;
     language: string;
+
+    // DATA
+    /** Downloaded dataset to use, or null for the DraftGap cloud dataset. */
+    localDatasetTier: LolalyticsTier | null;
 
     // MISC
     defaultStatsSite: StatsSite;

@@ -1,5 +1,6 @@
-import { retry } from "../utils";
-import { type LolalyticsRole } from "./roles";
+import { type DatasetFetch, fetchText } from "./http";
+import { type LolalyticsRole } from "./lolalytics-roles";
+import { type LolalyticsTier } from "./lolalytics-tiers";
 
 export type QwikLolalyticsData = {
     header: Header;
@@ -281,13 +282,25 @@ function extractData(text: string): QwikLolalyticsData {
     return parsedData;
 }
 
-export async function getLolalyticsQwikChampion(
-    patch: string,
-    championId: string,
-    role?: LolalyticsRole,
-    matchupId?: string,
-    matchupRole?: LolalyticsRole,
-) {
+export async function getLolalyticsQwikChampion({
+    fetch,
+    tier,
+    patch,
+    championId,
+    role,
+    matchupId,
+    matchupRole,
+    signal,
+}: {
+    fetch: DatasetFetch;
+    tier: LolalyticsTier;
+    patch: string;
+    championId: string;
+    role?: LolalyticsRole;
+    matchupId?: string;
+    matchupRole?: LolalyticsRole;
+    signal?: AbortSignal;
+}) {
     championId = championId.toLowerCase();
     if (championId === "monkeyking") {
         championId = "wukong";
@@ -303,7 +316,7 @@ export async function getLolalyticsQwikChampion(
     patch = patch.split(".").slice(0, 2).join(".");
 
     const queryParams = new URLSearchParams();
-    queryParams.append("tier", "emerald_plus");
+    queryParams.append("tier", tier);
     queryParams.append("region", "all");
     queryParams.append("patch", patch);
     if (role) {
@@ -316,14 +329,14 @@ export async function getLolalyticsQwikChampion(
     }
 
     const url = `https://lolalytics.com/lol/${championId}/${vsUrl}build/?${queryParams.toString()}`;
-    const res = await retry(() => fetch(url));
-    if (!res.ok) {
+    const res = await fetchText(fetch, url, signal);
+    if (res.status < 200 || res.status >= 300) {
         throw new Error(
             "Failed to fetch lolalytics champion " + url + " " + res.status,
         );
     }
 
-    const text = await res.text();
+    const text = res.body;
     if (!text) {
         throw new Error("No text for lolalytics champion " + championId);
     }

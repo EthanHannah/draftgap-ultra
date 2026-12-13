@@ -22,6 +22,7 @@ import {
     DialogTrigger,
 } from "../common/Dialog";
 import { FAQDialog } from "./FAQDialog";
+import { DatasetSettings } from "./DatasetSettings";
 
 export default function SettingsDialog() {
     const { isDesktop } = useMedia();
@@ -459,6 +460,10 @@ export default function SettingsDialog() {
                         />
                     </div>
                 </div>
+            </Show>
+
+            <Show when={isDesktop}>
+                <DatasetSettings />
             </Show>
 
             <div>

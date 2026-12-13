@@ -1,23 +1,41 @@
-import type { ChampionData } from "@draftgap/core/src/models/dataset/ChampionData";
-import type { ChampionSynergyData } from "@draftgap/core/src/models/dataset/ChampionSynergyData";
-import type { ChampionMatchupData } from "@draftgap/core/src/models/dataset/ChampionMatchupData";
-import { getRoleFromString, Role } from "@draftgap/core/src/models/Role";
+import type { ChampionData } from "../models/dataset/ChampionData";
+import type { ChampionSynergyData } from "../models/dataset/ChampionSynergyData";
+import type { ChampionMatchupData } from "../models/dataset/ChampionMatchupData";
+import { getRoleFromString, Role } from "../models/Role";
 import {
     type ChampionRoleData,
     defaultChampionRoleData,
-} from "@draftgap/core/src/models/dataset/ChampionRoleData";
-import { LOLALYTICS_ROLES, type LolalyticsRole } from "./roles";
-import { getLolalyticsQwikChampion } from "./qwik";
-import { getLolalyticsQwikChampion2 } from "./qwik-champion2";
-import type { RiotChampion } from "../riot";
+} from "../models/dataset/ChampionRoleData";
+import { LOLALYTICS_ROLES, type LolalyticsRole } from "./lolalytics-roles";
+import { getLolalyticsQwikChampion } from "./lolalytics-champion-page";
+import { getLolalyticsQwikChampion2 } from "./lolalytics-team";
+import type { RiotChampion } from "./riot";
+import { DatasetGenerationCancelled, type DatasetFetch } from "./http";
+import type { LolalyticsTier } from "./lolalytics-tiers";
 
-export async function getChampionDataFromLolalytics(
-    version: string,
-    champion: RiotChampion,
-) {
+export async function getChampionDataFromLolalytics({
+    fetch,
+    tier,
+    version,
+    champion,
+    signal,
+}: {
+    fetch: DatasetFetch;
+    tier: LolalyticsTier;
+    version: string;
+    champion: RiotChampion;
+    signal?: AbortSignal;
+}) {
+    const request = {
+        fetch,
+        tier,
+        patch: version,
+        championId: champion.id,
+        signal,
+    };
     const [championData, champion2Data] = await Promise.all([
-        getLolalyticsQwikChampion(version, champion.id),
-        getLolalyticsQwikChampion2(version, champion.id),
+        getLolalyticsQwikChampion(request),
+        getLolalyticsQwikChampion2(request),
     ]);
 
     // If data is not available, throw
@@ -33,11 +51,19 @@ export async function getChampionDataFromLolalytics(
 
     const rolePromises = remainingRoles.map((role) =>
         Promise.all([
-            getLolalyticsQwikChampion(version, champion.id, role),
-            getLolalyticsQwikChampion2(version, champion.id, role),
+            getLolalyticsQwikChampion({ ...request, role }),
+            getLolalyticsQwikChampion2({ ...request, role }),
         ]),
     );
     const roleDataResults = await Promise.allSettled(rolePromises);
+    const cancelled = roleDataResults.find(
+        (result) =>
+            result.status === "rejected" &&
+            result.reason instanceof DatasetGenerationCancelled,
+    );
+    if (cancelled) {
+        throw new DatasetGenerationCancelled();
+    }
 
     let roleData = roleDataResults.map((result, i) => {
         if (result.status === "fulfilled") {
@@ -168,41 +194,3 @@ export async function getChampionDataFromLolalytics(
 
     return model;
 }
-
-/*
-Matchup stats are vs champions of every rank, not just the rank of the player
-We try to fix this by getting the data of the matchup for the other champion
-And then use the average of the two.
-*/
-// export function distributeMatchupWinrates(
-//     dataset: Dataset
-// ) {
-//     for (const championKey of Object.keys(dataset)) {
-//         const champion = dataset[championKey];
-//         for (const role of Object.keys(champion.statsByRole)) {
-//             const roleStats = champion.statsByRole[role as Role];
-
-//             for (const matchupRole of Object.keys(roleStats.matchup)) {
-//                 const matchup = roleStats.matchup[matchupRole as Role];
-//                 for (const matchupChampion of Object.keys(matchup)) {
-//                     const matchupChampionStats = matchup[matchupChampion];
-
-//                     const reverseMatchupStats =
-//                         dataset[matchupChampion].statsByRole[
-//                             matchupRole as Role
-//                         ].matchup[role as Role][championKey];
-
-//                     if (!reverseMatchupStats) continue;
-
-//                     matchupChampionStats.games =
-//                         (matchupChampionStats.games +
-//                             reverseMatchupStats.games) /
-//                         2;
-//                     matchupChampionStats.wins =
-//                         (matchupChampionStats.wins + reverseMatchupStats.wins) /
-//                         2;
-//                 }
-//             }
-//         }
-//     }
-// }
