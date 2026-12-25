@@ -18,12 +18,14 @@ import {
     FullBuildSets,
     combinedBuildPaths,
 } from "./combined-builds";
+import { createMatchedBuild, rankKeystonesAgainst } from "./matched-builds";
 import {
-    addCoreOpenings,
-    rankCoreBuilds,
+    getCoreCandidates,
     rankKeystones,
     validateRunePage,
 } from "./recommendations";
+
+const MAX_RUNE_OPTIONS = 3;
 
 function getRunesBuildData(
     dataset: Dataset,
@@ -508,14 +510,6 @@ export async function fetchBuildData(
             "Build-path recommendations are unavailable; rune options may still be available.",
         );
 
-    const patchCores =
-        currentPaths?.status === "fulfilled"
-            ? rankCoreBuilds(currentPaths.value.coreSets, dataset)
-            : [];
-    const monthCores =
-        monthPaths?.status === "fulfilled"
-            ? rankCoreBuilds(monthPaths.value.coreSets, dataset)
-            : [];
     // Boot identity comes from the source's boots category, not item names or
     // a hard-coded list that misses new/upgraded boots. Use both loaded ranges.
     const bootIds = new Set(
@@ -523,69 +517,75 @@ export async function fetchBuildData(
             Number(row[0]),
         ),
     );
-    const coreRecommendations =
-        timeRange === "current-patch"
-            ? {
-                  options: addCoreOpenings(
-                      patchCores,
-                      currentPaths?.status === "fulfilled"
-                          ? currentPaths.value.sets
-                          : undefined,
-                      bootIds,
-                      dataset,
-                  ),
-                  dataRange: "current-patch" as const,
-              }
-            : {
-                  options: addCoreOpenings(
-                      monthCores,
-                      monthPaths?.status === "fulfilled"
-                          ? monthPaths.value.sets
-                          : undefined,
-                      bootIds,
-                      dataset,
-                  ),
-                  dataRange: "30-days" as const,
-              };
     const selectedResult =
         timeRange === "current-patch" ? patchResult : monthResult;
     const runeRange = timeRange === "current-patch" ? patch : "30";
-    const keystones =
+    const sets =
+        selectedPaths?.status === "fulfilled"
+            ? selectedPaths.value.sets
+            : undefined;
+    const coreCandidates = getCoreCandidates(sets?.coreSets, dataset);
+    const enemyBuilds = {
+        enemyBase:
+            monthResult.status === "fulfilled" ? monthResult.value : undefined,
+        enemies: matchup30DaysData.map(({ championKey, championData }) => ({
+            championKey,
+            data: championData,
+        })),
+    };
+    const base =
         selectedResult.status === "fulfilled"
-            ? rankKeystones(selectedResult.value, dataset)
-            : [];
-    const runeOptions = await Promise.all(
+            ? selectedResult.value
+            : undefined;
+    const keystones = base
+        ? rankKeystonesAgainst(rankKeystones(base, dataset), enemyBuilds).slice(
+              0,
+              MAX_RUNE_OPTIONS,
+          )
+        : [];
+    const createBuild = (runePage: LolalyticsBuildData | undefined) =>
+        createMatchedBuild(
+            coreCandidates,
+            runePage,
+            { ...enemyBuilds, base: base!, sets, bootIds },
+            dataset,
+        );
+    const options = await Promise.all(
         keystones.map(async (option) => {
-            try {
-                const pageQuery = getLolalyticsChampionOptions(
-                    { ...request, patch: runeRange, keystone: option.id },
-                    championKey,
-                    load,
-                );
-                const page = await queryClient.fetchQuery({
+            const pageQuery = getLolalyticsChampionOptions(
+                { ...request, patch: runeRange, keystone: option.id },
+                championKey,
+                load,
+            );
+            const result = await queryClient
+                .fetchQuery({
                     ...pageQuery,
                     queryKey: [
-                        "lolalytics-suggested-rune-page",
+                        "lolalytics-rune-page-v2",
                         ...pageQuery.queryKey,
                     ],
                     queryFn: async () => {
-                        const pageData = await pageQuery.queryFn();
+                        const data = await pageQuery.queryFn();
                         const page = validateRunePage(
-                            pageData.suggestedRunePage,
+                            data.suggestedRunePage,
                             option.id,
                             dataset,
                         );
                         if (!page) throw new Error("Rune page unavailable");
-                        return page;
+                        return { page, data };
                     },
+                })
+                .catch(() => {
+                    warnings.push(
+                        `The page for ${dataset.runeData[option.id].name} is unavailable, so its items are not matched to the rune.`,
+                    );
+                    return undefined;
                 });
-                return { ...option, page };
-            } catch {
-                warnings.push(
-                    `Suggested page for ${dataset.runeData[option.id].name} is unavailable; its keystone statistics are still shown.`,
-                );
-                return { ...option, page: undefined };
-            }
+            return {
+                ...option,
+                page: result?.page,
+                build: createBuild(result?.data),
+            };
         }),
     );
 
@@ -594,9 +594,9 @@ export async function fetchBuildData(
         fullDataset,
         warnings,
         buildPaths,
-        coreRecommendations,
-        runeRecommendations: {
-            options: runeOptions,
+        /** Runes with the build that fits them, best first. */
+        recommendations: {
+            options,
             dataRange:
                 runeRange === "30"
                     ? ("30-days" as const)

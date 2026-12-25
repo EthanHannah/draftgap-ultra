@@ -32,6 +32,7 @@ import { LolalyticsRole } from "../../../dataset/src/lolalytics/roles";
 import {
     CLIENT_ROLES,
     getLocalLockedPick,
+    areEnemyPicksDone,
     getLockedBuildPick,
 } from "../utils/locked-pick";
 import { getActivePickAction } from "../utils/zen";
@@ -108,9 +109,11 @@ export const createLolClientContext = () => {
     } = useDraft();
     const { isFavourite, setFavourite } = useUser();
     const { setCurrentDraftView, setShowAllPicks } = useDraftView();
-    const { setBuildPick } = useBuild();
+    const { setBuildPick, resetRuneChoices } = useBuild();
     const [lockedPick, setLockedPick] =
         createSignal<ReturnType<typeof getLocalLockedPick>>();
+
+    const [enemyPicksDone, setEnemyPicksDone] = createSignal(false);
 
     const [clientState, setClientState] = createSignal<ClientState>(
         ClientState.NotFound,
@@ -337,9 +340,19 @@ export const createLolClientContext = () => {
             const pick = getLocalLockedPick(session);
             if (firstTime) {
                 setLockedPick(undefined);
+                setEnemyPicksDone(false);
             }
+            const previousProgress = {
+                pick: lockedPick(),
+                enemyPicksDone: enemyPicksDone(),
+            };
+            const progress = {
+                pick,
+                enemyPicksDone: areEnemyPicksDone(session),
+            };
+            setEnemyPicksDone(progress.enemyPicksDone);
             if (pick) {
-                const previous = lockedPick();
+                const previous = previousProgress.pick;
                 if (
                     previous?.championKey !== pick.championKey ||
                     previous.role !== pick.role ||
@@ -347,7 +360,11 @@ export const createLolClientContext = () => {
                 ) {
                     setLockedPick(pick);
                 }
-                const buildPick = getLockedBuildPick(previous, pick, isDesktop);
+                const buildPick = getLockedBuildPick(
+                    previousProgress,
+                    progress,
+                    isDesktop,
+                );
                 if (buildPick) {
                     setBuildPick(buildPick);
                     setCurrentDraftView({ type: "builds" });
@@ -450,6 +467,11 @@ export const createLolClientContext = () => {
                             // Disabled: favourites import prompt repeats, likely because WebView2 drops recent localStorage writes.
                             // checkImportFavourites();
                             resetAll();
+                            // After losing the connection it is still the same
+                            // draft, so then the choices must stay.
+                            if (clientState() === ClientState.MainMenu) {
+                                resetRuneChoices();
+                            }
                             setShowAllPicks(false);
                             lastSelectedBanActionId = undefined;
                         }
@@ -495,6 +517,7 @@ export const createLolClientContext = () => {
         clientState,
         champSelectSession,
         lockedPick,
+        enemyPicksDone,
         isInChampSelect,
         localIndex,
         localRole,

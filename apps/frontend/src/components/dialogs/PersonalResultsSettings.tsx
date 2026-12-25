@@ -74,7 +74,7 @@ export function PersonalResultsSettings() {
 
     return (
         <section>
-            <h3 class="text-2xl uppercase">Your results</h3>
+            <h3 class="text-2xl">Your results</h3>
             <p class="text-sm text-neutral-400">
                 Adjusts suggestions to how you do on each champion in ranked
                 solo queue. The first load can take 20 minutes, because Riot
@@ -84,7 +84,7 @@ export function PersonalResultsSettings() {
                 class="mt-2 flex flex-col gap-2"
                 onSubmit={(e) => void save(e)}
             >
-                <label class="flex flex-col text-sm uppercase">
+                <label class="flex flex-col text-sm">
                     Riot ID
                     <input
                         class={input}
@@ -95,7 +95,7 @@ export function PersonalResultsSettings() {
                         onInput={(e) => setRiotId(e.currentTarget.value)}
                     />
                 </label>
-                <label class="flex flex-col text-sm uppercase">
+                <label class="flex flex-col text-sm">
                     Riot API key
                     <input
                         class={input}

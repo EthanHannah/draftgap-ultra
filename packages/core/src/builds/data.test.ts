@@ -371,12 +371,12 @@ describe("desktop build orchestration", () => {
             loadSets,
             "30-days",
         );
-        expect(first.coreRecommendations.dataRange).toBe("30-days");
-        expect(first.coreRecommendations.options).toHaveLength(1);
-        expect(first.coreRecommendations.options[0].opening).toEqual({
-            itemIds: [3118, 3020, 1056, 2003],
-            games: 600,
-        });
+        expect(first.recommendations.dataRange).toBe("30-days");
+        const build = first.recommendations.options[0].build;
+        expect(build?.items.map((item) => item.id)).toEqual([
+            3118, 3020, 1056, 2003,
+        ]);
+        expect(build?.games).toBe(600);
         const sparse = await fetchBuildData(
             client,
             dataset(),
@@ -387,8 +387,8 @@ describe("desktop build orchestration", () => {
             loadSets,
             "current-patch",
         );
-        expect(sparse.coreRecommendations.options).toEqual([]);
-        expect(sparse.coreRecommendations.dataRange).toBe("current-patch");
+        expect(sparse.recommendations.options[0].build).toBeUndefined();
+        expect(sparse.recommendations.dataRange).toBe("current-patch");
         client.clear();
         currentGames = 500;
         const next = await fetchBuildData(
@@ -400,9 +400,8 @@ describe("desktop build orchestration", () => {
             loadBuild,
             loadSets,
         );
-        expect(next.coreRecommendations.dataRange).toBe("current-patch");
-        expect(next.coreRecommendations.options).toHaveLength(1);
-        expect(next.coreRecommendations.options[0].opening?.games).toBe(500);
+        expect(next.recommendations.dataRange).toBe("current-patch");
+        expect(next.recommendations.options[0].build?.games).toBe(500);
         client.clear();
     });
     test("invalid suggested rune pages are retried without refetching baseline data", async () => {
@@ -426,7 +425,7 @@ describe("desktop build orchestration", () => {
             new Map(),
             load,
         );
-        expect(first.runeRecommendations.options[0].page).toBeUndefined();
+        expect(first.recommendations.options[0].page).toBeUndefined();
         fail = false;
         const next = await fetchBuildData(
             client,
@@ -436,7 +435,7 @@ describe("desktop build orchestration", () => {
             new Map(),
             load,
         );
-        expect(next.runeRecommendations.options[0].page?.primary[0]).toBe(8112);
+        expect(next.recommendations.options[0].page?.primary[0]).toBe(8112);
         expect(next.warnings).toEqual([]);
         expect(baselineCalls).toBe(2);
         expect(pageCalls).toBe(2);
@@ -464,8 +463,8 @@ describe("desktop build orchestration", () => {
             undefined,
             "30-days",
         );
-        expect(month.runeRecommendations.dataRange).toBe("30-days");
-        expect(month.runeRecommendations.options[0].winrate).toBe(0.6);
+        expect(month.recommendations.dataRange).toBe("30-days");
+        expect(month.recommendations.options[0].winrate).toBe(0.6);
         const current = await fetchBuildData(
             client,
             dataset(),
@@ -476,7 +475,7 @@ describe("desktop build orchestration", () => {
             undefined,
             "current-patch",
         );
-        expect(current.runeRecommendations.options[0].winrate).toBe(0.5);
+        expect(current.recommendations.options[0].winrate).toBe(0.5);
         await fetchBuildData(
             client,
             dataset(),
@@ -506,8 +505,8 @@ describe("desktop build orchestration", () => {
             undefined,
             "30-days",
         );
-        expect(result.runeRecommendations.dataRange).toBe("30-days");
-        expect(result.runeRecommendations.options).toEqual([]);
+        expect(result.recommendations.dataRange).toBe("30-days");
+        expect(result.recommendations.options).toEqual([]);
         expect(result.warnings).toContain(
             "30-day data is unavailable; matchup adjustments are omitted.",
         );
@@ -580,8 +579,7 @@ describe("desktop build orchestration", () => {
             loadSets,
         );
         expect(result.buildPaths).toBeUndefined();
-        expect(result.coreRecommendations.dataRange).toBe("current-patch");
-        expect(result.coreRecommendations.options).toEqual([]);
+        expect(result.recommendations.options[0].build).toBeUndefined();
         fail = false;
         const retried = await fetchBuildData(
             client,
@@ -700,7 +698,7 @@ describe("desktop build orchestration", () => {
         expect(result.warnings[0]).toContain(
             "Current-patch data is unavailable",
         );
-        expect(result.runeRecommendations.options).toEqual([]);
+        expect(result.recommendations.options).toEqual([]);
         expect(result.fullDataset.matchups).toHaveLength(2);
         client.clear();
     });

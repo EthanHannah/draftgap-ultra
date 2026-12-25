@@ -90,10 +90,7 @@ export function DialogTitle(
     return (
         <DialogPrimitives.Title
             {...props}
-            class={cn(
-                "text-4xl uppercase font-medium leading-none",
-                props.class,
-            )}
+            class={cn("text-4xl font-medium leading-none", props.class)}
         >
             {props.children}
         </DialogPrimitives.Title>

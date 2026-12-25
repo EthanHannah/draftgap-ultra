@@ -62,6 +62,7 @@ export function ZenPicks() {
         isMyTurn,
         localRole,
         lockedPick: clientLockedPick,
+        enemyPicksDone,
     } = useLolClient();
     const { isFavourite, config } = useUser();
     const { showAllPicks } = useDraftView();
@@ -81,8 +82,15 @@ export function ZenPicks() {
     // Until the next poll the client's own state does not know about a lock-in
     // that just succeeded.
     const [confirmedKey, setConfirmedKey] = createSignal<string>();
-    const lockedKey = () => confirmedKey() ?? clientLockedPick()?.championKey;
+    const lockedKey = () => clientLockedPick()?.championKey ?? confirmedKey();
+    // Someone can dodge while the picks are still on screen.
+    createEffect(
+        on(isInChampSelect, () => {
+            setConfirmedKey(undefined);
+        }),
+    );
     const isBanning = () => selection.type === "ban";
+    const showList = () => showAllPicks() && !lockedKey();
 
     const name = (championKey: string) => {
         const champion = dataset()?.championData[championKey];
@@ -125,7 +133,15 @@ export function ZenPicks() {
     const slots = createMemo<Slot[]>((previous) => {
         if (!isInChampSelect()) return [];
         // Keep the old picks, not clickable, instead of flashing an empty page.
-        if (isCalculating() || lockingKey() || lockedKey()) return previous;
+        const locked = lockedKey();
+        if (locked && dataset()?.championData[locked]) {
+            // Locked in from the League client, or swapped with a teammate.
+            const podium = previous.slice(0, PODIUM_SIZE);
+            const slot = previous.find((s) => s.championKey === locked);
+            if (slot && podium.includes(slot)) return podium;
+            return [slot ?? createSlot(locked, "")];
+        }
+        if (isCalculating() || lockingKey() || locked) return previous;
         const limit = showAllPicks() ? undefined : PODIUM_SIZE;
         if (isBanning()) {
             return banSuggestions()
@@ -205,7 +221,12 @@ export function ZenPicks() {
             ];
         }
         if (lockedKey()) {
-            return [`${name(lockedKey()!)} locked in`, "Opening your build"];
+            return [
+                `${name(lockedKey()!)} locked in`,
+                enemyPicksDone()
+                    ? "Opening your build"
+                    : "Your build opens once all enemies have picked",
+            ];
         }
         if (isBanning())
             return [
@@ -253,7 +274,7 @@ export function ZenPicks() {
                     </p>
                 )}
             </Show>
-            <Show when={isInChampSelect() && showAllPicks()}>
+            <Show when={isInChampSelect() && showList()}>
                 <input
                     id="zen-search"
                     type="search"
@@ -279,10 +300,7 @@ export function ZenPicks() {
                         : "No suggestions for this draft"}
                 </p>
             </Show>
-            <Show
-                when={showAllPicks()}
-                fallback={<ZenPodium {...picksProps} />}
-            >
+            <Show when={showList()} fallback={<ZenPodium {...picksProps} />}>
                 <ZenList {...picksProps} />
             </Show>
         </main>

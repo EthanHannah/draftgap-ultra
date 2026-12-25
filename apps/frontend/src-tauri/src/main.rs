@@ -217,6 +217,56 @@ async fn lock_in_champion(
     Ok(())
 }
 
+#[tauri::command]
+async fn get_rune_pages(state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    get_lcu_response(&state, "lol-perks/v1/pages").await
+}
+
+#[tauri::command]
+async fn create_rune_page(state: tauri::State<'_, AppState>, page: Value) -> Result<(), String> {
+    send_lcu_request(&state, Method::POST, "lol-perks/v1/pages", Some(page)).await?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn update_rune_page(
+    state: tauri::State<'_, AppState>,
+    page_id: u64,
+    page: Value,
+) -> Result<(), String> {
+    let path = format!("lol-perks/v1/pages/{page_id}");
+    send_lcu_request(&state, Method::PUT, &path, Some(page)).await?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn delete_rune_page(state: tauri::State<'_, AppState>, page_id: u64) -> Result<(), String> {
+    let path = format!("lol-perks/v1/pages/{page_id}");
+    send_lcu_request(&state, Method::DELETE, &path, None).await?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_item_sets(
+    state: tauri::State<'_, AppState>,
+    summoner_id: u64,
+) -> Result<Value, String> {
+    let path = format!("lol-item-sets/v1/item-sets/{summoner_id}/sets");
+    get_lcu_response(&state, &path).await
+}
+
+/// Replaces every item set of the summoner, so `item_sets` must be complete.
+#[tauri::command]
+async fn replace_item_sets(
+    state: tauri::State<'_, AppState>,
+    summoner_id: u64,
+    item_sets: Value,
+) -> Result<(), String> {
+    let path = format!("lol-item-sets/v1/item-sets/{summoner_id}/sets");
+    send_lcu_request(&state, Method::PUT, &path, Some(item_sets)).await?;
+    Ok(())
+}
+
 fn main() {
     let client = Client::builder()
         .danger_accept_invalid_certs(true)
@@ -247,6 +297,12 @@ fn main() {
             get_grid_champions,
             get_pickable_champion_ids,
             lock_in_champion,
+            get_rune_pages,
+            create_rune_page,
+            update_rune_page,
+            delete_rune_page,
+            get_item_sets,
+            replace_item_sets,
             builds::fetch_lolalytics_build,
             builds::fetch_lolalytics_item_sets,
             lolalytics::update_lolalytics_view,

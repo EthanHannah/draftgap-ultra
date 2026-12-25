@@ -15,6 +15,8 @@ const DEFAULT_CONFIG: DraftGapConfig = {
     language: "en_US",
     localDatasetTier: null,
     riotId: null,
+    autoPushRunes: false,
+    autoPushBuild: false,
 };
 
 const FAVOURITE_PICKS_KEY = "draftgap-favourite-picks";
@@ -30,6 +32,8 @@ function createConfig() {
         localDatasetTier:
             stored.localDatasetTier ?? DEFAULT_CONFIG.localDatasetTier,
         riotId: stored.riotId ?? DEFAULT_CONFIG.riotId,
+        autoPushRunes: stored.autoPushRunes ?? DEFAULT_CONFIG.autoPushRunes,
+        autoPushBuild: stored.autoPushBuild ?? DEFAULT_CONFIG.autoPushBuild,
     });
     createEffect(() => {
         localStorage.setItem(CONFIG_KEY, JSON.stringify(config));

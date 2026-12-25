@@ -29,7 +29,7 @@ export const Toast: Component<Props> = (props) => {
                         <Icon path={props.icon} class="w-6 text-neutral-400" />
                     </div>
                     <div class="ml-2 w-0 flex-1 pt-0.5">
-                        <p class="text-xl font-medium text-gray-50 uppercase">
+                        <p class="text-xl font-medium text-gray-50">
                             {props.title}
                         </p>
                         <p class="mt-1 text-gray-300 font-body">
@@ -39,14 +39,14 @@ export const Toast: Component<Props> = (props) => {
                             <div class="mt-1 flex justify-between">
                                 <button
                                     type="button"
-                                    class="uppercase text-lg font-medium text-neutral-400 hover:text-neutral-300 transition ease-out duration-150"
+                                    class="text-lg font-medium text-neutral-400 hover:text-neutral-300 transition ease-out duration-150"
                                     onClick={() => toast.dismiss(props.t.id)}
                                 >
                                     {props.dismissText}
                                 </button>
                                 <button
                                     type="button"
-                                    class="uppercase text-lg font-medium hover:text-neutral-300 transition ease-out duration-150"
+                                    class="text-lg font-medium hover:text-neutral-300 transition ease-out duration-150"
                                     onClick={() => {
                                         toast.dismiss(props.t.id);
                                         props.onSubmit?.();

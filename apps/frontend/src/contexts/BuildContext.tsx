@@ -17,24 +17,118 @@ import { useDataset } from "./DatasetContext";
 import { useDraftView } from "./DraftViewContext";
 import { useMedia } from "../hooks/useMedia";
 import { fetchDesktopBuild, fetchDesktopItemSets } from "../utils/builds";
-import { BuildQueryKey, getBuildPlaceholderData } from "../utils/build-query";
+import {
+    BuildQueryKey,
+    fetchWithFallback,
+    getBuildPlaceholderData,
+} from "../utils/build-query";
 
-// Item and rune changes make older patches misleading for builds.
-const BUILD_TIME_RANGE = "current-patch" as const;
+type BuildPick = { team: Team; index: number };
+
+/** Build data for a champion in the draft, loaded while it is wanted. */
+export function createBuildQuery(
+    pick: () => BuildPick | undefined,
+    isWanted: () => boolean,
+) {
+    const { allyTeam, opponentTeam } = useDraft();
+    const { dataset } = useDataset();
+    const { allyTeamComp, opponentTeamComp } = useDraftAnalysis();
+    const { isDesktop } = useMedia();
+
+    const team = () => (pick()?.team === "ally" ? allyTeam : opponentTeam);
+    const championKey = () =>
+        pick() ? getPickedChampionKey(team()[pick()!.index]) : undefined;
+    const myTeamComp = () => {
+        if (!pick()) return undefined;
+        return pick()!.team === "ally" ? allyTeamComp() : opponentTeamComp();
+    };
+    const theirTeamComp = () => {
+        if (!pick()) return undefined;
+        return pick()!.team === "ally" ? opponentTeamComp() : allyTeamComp();
+    };
+    const championRole = () => {
+        if (!pick() || !myTeamComp()) return undefined;
+        return [...myTeamComp()!.entries()].find(
+            ([, key]) => key === championKey(),
+        )?.[0];
+    };
+
+    const queryClient = useQueryClient();
+    const queryKey = createMemo(
+        () =>
+            [
+                "build",
+                "current-patch",
+                championKey(),
+                championRole(),
+                theirTeamComp()
+                    ? Object.fromEntries(theirTeamComp()!)
+                    : undefined,
+                dataset(),
+            ] satisfies BuildQueryKey,
+    );
+    const query = createQuery(() => ({
+        queryKey: queryKey(),
+        placeholderData: (previousData, previousQuery) =>
+            getBuildPlaceholderData(previousData, previousQuery, queryKey()),
+        queryFn: async () => {
+            if (
+                !isDesktop ||
+                championKey() === undefined ||
+                championRole() === undefined ||
+                !theirTeamComp() ||
+                !dataset()
+            ) {
+                return null;
+            }
+
+            const data = dataset()!;
+            const key = championKey()!;
+            const role = championRole()!;
+            const enemies = theirTeamComp()!;
+            return await fetchWithFallback((range) =>
+                fetchBuildData(
+                    queryClient,
+                    data,
+                    key,
+                    role,
+                    enemies,
+                    fetchDesktopBuild,
+                    fetchDesktopItemSets,
+                    range,
+                ),
+            );
+        },
+        refetchInterval: false,
+        refetchOnMount: false,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+        staleTime: 1000 * 60 * 60,
+        retry: false,
+        get enabled() {
+            return (
+                isDesktop &&
+                pick() != null &&
+                championRole() !== undefined &&
+                dataset() !== undefined &&
+                theirTeamComp() !== undefined &&
+                isWanted()
+            );
+        },
+    }));
+
+    return { query, championKey, championRole };
+}
 
 export function createBuildContext() {
     const { allyTeam, opponentTeam } = useDraft();
     const { dataset, dataset30Days } = useDataset();
     const { allyTeamComp, opponentTeamComp } = useDraftAnalysis();
     const { currentDraftView } = useDraftView();
-    const { isDesktop } = useMedia();
 
-    const [buildPick, _setBuildPick] = createSignal<{
-        team: Team;
-        index: number;
-    }>();
+    const [buildPick, _setBuildPick] = createSignal<BuildPick>();
 
-    function setBuildPick(pick: { team: Team; index: number } | undefined) {
+    function setBuildPick(pick: BuildPick | undefined) {
         const teamPicks = pick?.team === "ally" ? allyTeam : opponentTeam;
         const teamComp =
             pick?.team === "ally" ? allyTeamComp() : opponentTeamComp();
@@ -81,92 +175,23 @@ export function createBuildContext() {
         setShowSelectedEntity(true);
     };
 
-    const team = () => (buildPick()?.team === "ally" ? allyTeam : opponentTeam);
-    const championKey = () =>
-        buildPick()
-            ? getPickedChampionKey(team()[buildPick()!.index])
-            : undefined;
-    const myTeamComp = () => {
-        if (!buildPick()) return undefined;
-        return buildPick()!.team === "ally"
-            ? allyTeamComp()
-            : opponentTeamComp();
-    };
-    const theirTeamComp = () => {
-        if (!buildPick()) return undefined;
-        return buildPick()!.team === "ally"
-            ? opponentTeamComp()
-            : allyTeamComp();
-    };
-    const championRole = () => {
-        if (!buildPick() || !myTeamComp()) return undefined;
-        return [...myTeamComp()!.entries()].find(
-            ([, key]) => key === championKey(),
-        )?.[0];
-    };
-
-    const queryClient = useQueryClient();
-    const queryKey = createMemo(
-        () =>
-            [
-                "build",
-                BUILD_TIME_RANGE,
-                championKey(),
-                championRole(),
-                theirTeamComp()
-                    ? Object.fromEntries(theirTeamComp()!)
-                    : undefined,
-                dataset(),
-            ] satisfies BuildQueryKey,
+    const { query, championKey, championRole } = createBuildQuery(
+        buildPick,
+        () => currentDraftView().type === "builds",
     );
-    const query = createQuery(() => ({
-        queryKey: queryKey(),
-        placeholderData: (previousData, previousQuery) =>
-            getBuildPlaceholderData(previousData, previousQuery, queryKey()),
-        queryFn: async () => {
-            if (
-                !isDesktop ||
-                championKey() === undefined ||
-                championRole() === undefined ||
-                !theirTeamComp() ||
-                !dataset()
-            ) {
-                return null;
-            }
-
-            return await fetchBuildData(
-                queryClient,
-                dataset()!,
-                championKey()!,
-                championRole()!,
-                theirTeamComp()!,
-                fetchDesktopBuild,
-                fetchDesktopItemSets,
-                BUILD_TIME_RANGE,
-            );
-        },
-        refetchInterval: false,
-        refetchOnMount: false,
-        refetchOnWindowFocus: false,
-        refetchOnReconnect: false,
-        staleTime: 1000 * 60 * 60,
-        retry: false,
-        get enabled() {
-            return (
-                isDesktop &&
-                buildPick() != null &&
-                championRole() !== undefined &&
-                dataset() !== undefined &&
-                theirTeamComp() !== undefined &&
-                currentDraftView().type === "builds"
-            );
-        },
-    }));
     createEffect(() => {
         if (query.isError) {
             console.error("Error while fetching build data", query.error);
         }
     });
+
+    // Per champion, so looking at another build does not undo a choice.
+    const [runeChoices, setRuneChoices] = createSignal<Record<string, number>>(
+        {},
+    );
+    const chooseRune = (championKey: string, runeId: number) =>
+        setRuneChoices((choices) => ({ ...choices, [championKey]: runeId }));
+    const resetRuneChoices = () => setRuneChoices({});
 
     const partialBuildDataset = () => query.data?.partialDataset;
     const fullBuildDataset = () => query.data?.fullDataset;
@@ -196,6 +221,9 @@ export function createBuildContext() {
         buildAnalysisResult,
         buildPick,
         setBuildPick,
+        runeChoices,
+        chooseRune,
+        resetRuneChoices,
         selectedEntity,
         showSelectedEntity,
         setSelectedEntity,

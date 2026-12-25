@@ -3,7 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/solid-query";
 import { Role } from "@draftgap/core/src/models/Role";
 import { Dataset } from "@draftgap/core/src/models/dataset/Dataset";
-import { BuildQueryKey, getBuildPlaceholderData } from "./build-query";
+import {
+    BuildQueryKey,
+    fetchWithFallback,
+    getBuildPlaceholderData,
+} from "./build-query";
 
 const dataset = { version: "16.17.1" } as Dataset;
 const initialKey: BuildQueryKey = [
@@ -97,5 +101,35 @@ describe("build updates during champ select", () => {
         expect(
             getBuildPlaceholderData(undefined, undefined, initialKey),
         ).toBeUndefined();
+    });
+});
+
+describe("builds without enough games on the current patch", () => {
+    const result = (hasBuild: boolean, warnings: string[] = []) => ({
+        recommendations: { options: [{ build: hasBuild ? {} : undefined }] },
+        warnings,
+    });
+
+    test("only use older games when that gives a build", async () => {
+        const current = result(true);
+        const sparse = result(false, ["a"]);
+        const month = result(true, ["a", "b"]);
+        const fetchFrom =
+            (patch: typeof current, older: typeof current | undefined) =>
+            async (range: string) => {
+                if (range === "current-patch") return patch;
+                if (!older) throw new Error("offline");
+                return older;
+            };
+        expect(await fetchWithFallback(fetchFrom(current, month))).toBe(
+            current,
+        );
+        expect(await fetchWithFallback(fetchFrom(sparse, month))).toEqual(
+            month,
+        );
+        expect(await fetchWithFallback(fetchFrom(sparse, sparse))).toBe(sparse);
+        expect(await fetchWithFallback(fetchFrom(sparse, undefined))).toBe(
+            sparse,
+        );
     });
 });

@@ -2,7 +2,11 @@
 import { describe, expect, test } from "bun:test";
 import { Role } from "@draftgap/core/src/models/Role";
 import { LolChampSelectChampSelectSession } from "../types/Lcu";
-import { getLocalLockedPick, getLockedBuildPick } from "./locked-pick";
+import {
+    areEnemyPicksDone,
+    getLocalLockedPick,
+    getLockedBuildPick,
+} from "./locked-pick";
 
 function session(completed = true) {
     return {
@@ -26,32 +30,83 @@ function session(completed = true) {
 }
 
 describe("local lock-in", () => {
+    const ALLY_BUILD = { team: "ally" as const, index: 1 };
+    const pick = getLocalLockedPick(session());
+    const progress = (next = pick, enemyPicksDone = true) => ({
+        pick: next,
+        enemyPicksDone,
+    });
+    const none = { pick: undefined, enemyPicksDone: true };
+
     test("opens the local ally build on lock-in and trades, not every poll", () => {
-        const pick = getLocalLockedPick(session());
-        expect(getLockedBuildPick(undefined, pick, true)).toEqual({
-            team: "ally",
-            index: 1,
-        });
-        expect(getLockedBuildPick(pick, { ...pick! }, true)).toBeUndefined();
+        expect(getLockedBuildPick(none, progress(), true)).toEqual(ALLY_BUILD);
         expect(
-            getLockedBuildPick(pick, { ...pick!, role: Role.Top }, true),
+            getLockedBuildPick(progress(), progress({ ...pick! }), true),
         ).toBeUndefined();
         expect(
-            getLockedBuildPick(pick, { ...pick!, championKey: "99" }, true),
-        ).toEqual({ team: "ally", index: 1 });
-        expect(getLockedBuildPick(pick, { ...pick!, index: 0 }, true)).toEqual({
-            team: "ally",
-            index: 0,
-        });
-        expect(
             getLockedBuildPick(
-                undefined,
-                getLocalLockedPick(session(false)),
+                progress(),
+                progress({ ...pick!, role: Role.Top }),
                 true,
             ),
         ).toBeUndefined();
-        expect(getLockedBuildPick(undefined, pick, false)).toBeUndefined();
+        expect(
+            getLockedBuildPick(
+                progress(),
+                progress({ ...pick!, championKey: "99" }),
+                true,
+            ),
+        ).toEqual(ALLY_BUILD);
+        expect(
+            getLockedBuildPick(
+                progress(),
+                progress({ ...pick!, index: 0 }),
+                true,
+            ),
+        ).toEqual({ team: "ally", index: 0 });
+        expect(getLockedBuildPick(none, none, true)).toBeUndefined();
+        expect(getLockedBuildPick(none, progress(), false)).toBeUndefined();
     });
+
+    test("opens the build only once all enemies have picked", () => {
+        const waiting = progress(pick, false);
+        const swapped = progress({ ...pick!, championKey: "99" }, false);
+        expect(
+            getLockedBuildPick(
+                { ...none, enemyPicksDone: false },
+                waiting,
+                true,
+            ),
+        ).toBeUndefined();
+        expect(getLockedBuildPick(waiting, swapped, true)).toBeUndefined();
+        expect(getLockedBuildPick(waiting, progress(), true)).toEqual(
+            ALLY_BUILD,
+        );
+    });
+
+    test("knows when the enemy picks are done", () => {
+        const areDone = (completed: boolean[], phase = "BAN_PICK") =>
+            areEnemyPicksDone({
+                actions: [
+                    [
+                        { type: "pick", isAllyAction: true, completed: false },
+                        { type: "ban", isAllyAction: false, completed: true },
+                    ],
+                    completed.map((completed) => ({
+                        type: "pick",
+                        isAllyAction: false,
+                        completed,
+                    })),
+                ],
+                timer: { phase },
+            } as LolChampSelectChampSelectSession);
+        expect(areDone([true, true, true, true, false])).toBe(false);
+        expect(areDone([true, true, true, true, true])).toBe(true);
+        // Blind pick never shows the enemy picks.
+        expect(areDone([])).toBe(false);
+        expect(areDone([], "FINALIZATION")).toBe(true);
+    });
+
     test("ignores hovered champions and completed teammate picks", () => {
         expect(getLocalLockedPick(session(false))).toBeUndefined();
     });

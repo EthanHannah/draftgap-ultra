@@ -3,7 +3,7 @@ import { JSX, splitProps } from "solid-js";
 import { cn } from "../../utils/style";
 
 export const buttonVariants = cva(
-    "uppercase inline-flex items-center font-medium rounded-md transition ease-in-out duration-150",
+    "inline-flex items-center font-medium rounded-md transition ease-in-out duration-150",
     {
         variants: {
             variant: {

@@ -9,7 +9,17 @@ import { LolalyticsBuildData } from "./lolalytics";
 export const MIN_RECOMMENDATION_GAMES = 500;
 export const MIN_RECOMMENDATION_SHARE = 0.01;
 
-export function rankCoreBuilds(
+// Rarer keystones are mostly taken by specialists, or for special games.
+export const MIN_KEYSTONE_SHARE = 0.05;
+
+// Mejai's Soulstealer is only bought when ahead, so it wins about 75% of its
+// games on every champion and would top most rankings.
+export const WIN_MORE_ITEMS = new Set([3041]);
+
+export type CoreCandidate = ReturnType<typeof getCoreCandidates>[number];
+
+/** Every well-supported three-item core, best lower bound first. */
+export function getCoreCandidates(
     sets: FullBuildSets | undefined,
     dataset: Pick<Dataset, "itemData">,
 ) {
@@ -33,7 +43,8 @@ export function rankCoreBuilds(
         if (
             ids.length !== 3 ||
             new Set(ids).size !== 3 ||
-            !ids.every((id) => dataset.itemData[id])
+            !ids.every((id) => dataset.itemData[id]) ||
+            ids.some((id) => WIN_MORE_ITEMS.has(id))
         )
             continue;
         const groupKey = [...ids].sort((a, b) => a - b).join("_");
@@ -84,12 +95,11 @@ export function rankCoreBuilds(
                 b.score - a.score ||
                 b.observed - a.observed ||
                 a.key.localeCompare(b.key),
-        )
-        .slice(0, 3);
+        );
 }
 
 export function addCoreOpenings(
-    cores: ReturnType<typeof rankCoreBuilds>,
+    cores: CoreCandidate[],
     sets: FullBuildSets | undefined,
     boots: ReadonlySet<number>,
     dataset: Pick<Dataset, "itemData">,
@@ -161,7 +171,7 @@ export function rankKeystones(
             if (
                 !row ||
                 row[2] < MIN_RECOMMENDATION_GAMES ||
-                row[2] / data.header.n < MIN_RECOMMENDATION_SHARE
+                row[2] / data.header.n < MIN_KEYSTONE_SHARE
             )
                 return [];
             return [
@@ -174,8 +184,7 @@ export function rankKeystones(
                 },
             ];
         })
-        .sort((a, b) => b.score - a.score || b.games - a.games || a.id - b.id)
-        .slice(0, 3);
+        .sort((a, b) => b.score - a.score || b.games - a.games || a.id - b.id);
 }
 
 export type SuggestedRunePage = {

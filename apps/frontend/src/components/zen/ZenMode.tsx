@@ -13,6 +13,7 @@ import SettingsDialog from "../dialogs/SettingsDialog";
 import { LoadingIcon } from "../icons/LoadingIcon";
 import { ZenBuild } from "./ZenBuild";
 import { ZenPicks } from "./ZenPicks";
+import { useLeaguePushes } from "../../hooks/useLeaguePushes";
 import { ZenTeam } from "./ZenTeam";
 
 /** The whole app: the best picks, and after locking one in its build. */
@@ -25,10 +26,18 @@ export function ZenMode() {
         showAllPicks,
         setShowAllPicks,
     } = useDraftView();
-    const { isInChampSelect, localIndex, lockedPick, isMyTurn } =
-        useLolClient();
+    const {
+        isInChampSelect,
+        localIndex,
+        lockedPick,
+        enemyPicksDone,
+        isMyTurn,
+    } = useLolClient();
     const { buildPick } = useBuild();
     const [showSettings, setShowSettings] = createSignal(false);
+
+    // Kept here, so auto push also works while another build is on screen.
+    const pushes = useLeaguePushes();
 
     const showBuild = () =>
         currentDraftView().type === "builds" && buildPick() !== undefined;
@@ -63,7 +72,12 @@ export function ZenMode() {
                 <div class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-3">
                     <ZenTeam team="opponent" />
                     <div class="flex items-center gap-1">
-                        <Show when={showBuild() && !lockedPick()}>
+                        <Show
+                            when={
+                                showBuild() &&
+                                !(lockedPick() && enemyPicksDone())
+                            }
+                        >
                             <Button
                                 variant="transparent"
                                 class="px-3 text-lg text-neutral-300"
@@ -71,7 +85,7 @@ export function ZenMode() {
                                     setCurrentDraftView({ type: "draft" })
                                 }
                             >
-                                Back to picks
+                                {lockedPick() ? "Back" : "Back to picks"}
                             </Button>
                         </Show>
                         <Show
@@ -120,7 +134,7 @@ export function ZenMode() {
                     <LoadingIcon class="m-auto h-10 w-10 animate-spin" />
                 </Match>
                 <Match when={showBuild()}>
-                    <ZenBuild />
+                    <ZenBuild pushes={pushes} />
                 </Match>
                 <Match when={true}>
                     <ZenPicks />

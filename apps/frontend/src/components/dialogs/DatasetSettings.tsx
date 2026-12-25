@@ -61,9 +61,7 @@ function SourceRow(props: {
                     onChange={() => props.onSelect()}
                 />
                 <span class="flex flex-col">
-                    <span class="text-lg uppercase leading-5">
-                        {props.title}
-                    </span>
+                    <span class="text-lg leading-5">{props.title}</span>
                     <span class="text-sm text-neutral-400">
                         {props.description}
                     </span>
@@ -199,7 +197,7 @@ export function DatasetSettings() {
 
     return (
         <div>
-            <h3 class="text-2xl uppercase">Rank data</h3>
+            <h3 class="text-2xl">Rank data</h3>
             <p class="text-sm text-neutral-400">
                 Choose where draft statistics come from. Local datasets are
                 downloaded from Lolalytics on this computer and only change when
@@ -224,7 +222,7 @@ export function DatasetSettings() {
             >
                 <div class="mt-3 flex items-center gap-2">
                     <select
-                        class="rounded-md border border-neutral-700 bg-primary px-2 py-1 text-sm uppercase"
+                        class="rounded-md border border-neutral-700 bg-primary px-2 py-1 text-sm"
                         aria-label="Rank to download"
                         value={tierToDownload()}
                         onChange={(event) =>

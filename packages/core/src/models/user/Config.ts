@@ -10,4 +10,7 @@ export type DraftGapConfig = {
     localDatasetTier: LolalyticsTier | null;
     /** Name#TAG of the user, whose own results adjust the suggestions. */
     riotId: string | null;
+    /** Whether DraftGap may change its own rune page and item set unasked. */
+    autoPushRunes: boolean;
+    autoPushBuild: boolean;
 };

@@ -9,14 +9,35 @@ export const CLIENT_ROLES: Record<string, Role | undefined> = {
     utility: Role.Support,
 };
 
+/** Whether no enemy pick can follow anymore that would change the build. */
+export function areEnemyPicksDone(session: LolChampSelectChampSelectSession) {
+    // Without visible enemy picks, like in blind pick, only the phase tells.
+    if (["FINALIZATION", "GAME_STARTING"].includes(session.timer.phase)) {
+        return true;
+    }
+    const enemyPicks = session.actions
+        .flat()
+        .filter((action) => action.type === "pick" && !action.isAllyAction);
+    return (
+        enemyPicks.length > 0 && enemyPicks.every(({ completed }) => completed)
+    );
+}
+
+export type DraftProgress = {
+    pick: ReturnType<typeof getLocalLockedPick>;
+    enemyPicksDone: boolean;
+};
+
+/** The build to open now: the user's own, once the enemy team is complete. */
 export function getLockedBuildPick(
-    previous: ReturnType<typeof getLocalLockedPick>,
-    next: ReturnType<typeof getLocalLockedPick>,
+    { pick: previous, enemyPicksDone: wereEnemyPicksDone }: DraftProgress,
+    { pick: next, enemyPicksDone }: DraftProgress,
     isDesktop: boolean,
 ) {
-    if (!isDesktop || !next) return undefined;
+    if (!isDesktop || !next || !enemyPicksDone) return undefined;
     // Do not steal navigation on every client poll after the user changes tabs.
     if (
+        wereEnemyPicksDone &&
         previous?.championKey === next.championKey &&
         previous.index === next.index
     )

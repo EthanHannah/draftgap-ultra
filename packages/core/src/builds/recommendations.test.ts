@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { parseFullBuildSets, FullBuildSets } from "./combined-builds";
 import {
     addCoreOpenings,
-    rankCoreBuilds,
+    getCoreCandidates,
     rankKeystones,
     validateRunePage,
 } from "./recommendations";
@@ -26,7 +26,7 @@ const empty: FullBuildSets = {
 };
 
 describe("boots within core openings", () => {
-    const cores = rankCoreBuilds(
+    const cores = getCoreCandidates(
         { ...empty, itemBootSet3: { "1_2_3": [3000, 1600] } },
         items,
     );
@@ -120,14 +120,14 @@ describe("supported core choices", () => {
                 ),
             },
         });
-        expect(rankCoreBuilds(sets.coreSets, items)[0].observed).toBe(600);
-        expect(rankCoreBuilds(sets.coreSets, items)[0].itemIds).toEqual([
+        expect(getCoreCandidates(sets.coreSets, items)[0].observed).toBe(600);
+        expect(getCoreCandidates(sets.coreSets, items)[0].itemIds).toEqual([
             1, 2, 3,
         ]);
-        expect(rankCoreBuilds(undefined, items)).toEqual([]);
+        expect(getCoreCandidates(undefined, items)).toEqual([]);
     });
-    test("pools order variants, uses the popular order, and returns at most three distinct cores", () => {
-        const ranked = rankCoreBuilds(
+    test("pools order variants, and uses the popular order", () => {
+        const ranked = getCoreCandidates(
             {
                 ...empty,
                 itemBootSet3: {
@@ -141,14 +141,33 @@ describe("supported core choices", () => {
             },
             items,
         );
-        expect(ranked).toHaveLength(3);
+        expect(ranked).toHaveLength(4);
         expect(ranked[0].itemIds).toEqual([2, 1, 3]);
         expect(ranked[0].observed).toBe(1100);
         expect(ranked[0].share).toBeCloseTo(1100 / 2902);
     });
+    test("leaves out items that are only bought when already winning", () => {
+        const MEJAIS = 3041;
+        const cores = getCoreCandidates(
+            {
+                ...empty,
+                itemBootSet3: {
+                    [`1_2_${MEJAIS}`]: [5000, 3750],
+                    "1_2_3": [5000, 2500],
+                },
+            },
+            {
+                itemData: {
+                    ...items.itemData,
+                    [MEJAIS]: { id: MEJAIS, name: "", gold: 1500 },
+                },
+            },
+        );
+        expect(cores.map((core) => core.itemIds)).toEqual([[1, 2, 3]]);
+    });
     test("extrapolation cannot qualify a niche core or increase its evidence count", () => {
         expect(
-            rankCoreBuilds(
+            getCoreCandidates(
                 {
                     ...empty,
                     itemBootSet1: { "1": [100000, 90000] },
@@ -159,7 +178,7 @@ describe("supported core choices", () => {
             ),
         ).toEqual([]);
         expect(
-            rankCoreBuilds(
+            getCoreCandidates(
                 {
                     ...empty,
                     itemBootSet3: {
@@ -171,7 +190,7 @@ describe("supported core choices", () => {
             ).map((core) => core.itemIds),
         ).toEqual([[4, 5, 6]]);
         expect(
-            rankCoreBuilds(
+            getCoreCandidates(
                 { ...empty, itemBootSet3: { "1_2_3": [0, 0] } },
                 items,
             ),
@@ -227,7 +246,7 @@ describe("rune options", () => {
                 stats: {
                     1: [[20, 55, 20000]],
                     7: [[10, 54, 10000]],
-                    8: [[0.5, 99, 500]],
+                    8: [[4, 99, 4000]],
                     9: [[0, 100, 2]],
                     2: [[50, 99, 50000]],
                 },
