@@ -8,4 +8,6 @@ export type DraftGapConfig = {
     language: string;
     /** Downloaded dataset to use, or null for the DraftGap cloud dataset. */
     localDatasetTier: LolalyticsTier | null;
+    /** Name#TAG of the user, whose own results adjust the suggestions. */
+    riotId: string | null;
 };

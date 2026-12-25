@@ -199,6 +199,7 @@ export function DatasetSettings() {
 
     return (
         <div>
+            <h3 class="text-2xl uppercase">Rank data</h3>
             <p class="text-sm text-neutral-400">
                 Choose where draft statistics come from. Local datasets are
                 downloaded from Lolalytics on this computer and only change when

@@ -12,6 +12,7 @@ use tauri::async_runtime::Mutex;
 mod builds;
 mod local_datasets;
 mod lolalytics;
+mod riot;
 
 struct AppState {
     lcu_data: Mutex<Option<LcuData>>,
@@ -194,6 +195,7 @@ fn main() {
             local_datasets::DatasetHttpClient::new()
                 .expect("Could not build dataset download client"),
         )
+        .manage(riot::RiotHttpClient::new().expect("Could not build Riot API client"))
         .invoke_handler(tauri::generate_handler![
             get_champ_select_session,
             get_current_summoner,
@@ -210,7 +212,11 @@ fn main() {
             local_datasets::discard_local_dataset_download,
             local_datasets::read_local_dataset_file,
             local_datasets::list_local_datasets,
-            local_datasets::delete_local_dataset
+            local_datasets::delete_local_dataset,
+            riot::riot_set_key,
+            riot::riot_has_key,
+            riot::riot_delete_key,
+            riot::riot_get
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

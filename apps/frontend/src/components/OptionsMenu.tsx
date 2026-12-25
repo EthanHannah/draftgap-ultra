@@ -50,7 +50,7 @@ export const OptionsDropdownMenu: Component<Props> = (props) => {
                                 onSelect={() => setShowSettings()(true)}
                             >
                                 <DropdownMenuIcon path={cog_6Tooth} />
-                                <span>Rank data</span>
+                                <span>Settings</span>
                             </DropdownMenuItem>
                         )}
                     </Show>

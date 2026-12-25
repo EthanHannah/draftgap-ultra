@@ -13,14 +13,21 @@ import { Suggestion } from "@draftgap/core/src/draft/suggestions";
 import { Table } from "../common/Table";
 import ChampionCell from "../common/ChampionCell";
 import { RoleCell } from "../common/RoleCell";
-import { createSignal, Show, untrack } from "solid-js";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 import { Icon } from "solid-heroicons";
 import { star } from "solid-heroicons/solid";
 import { star as starOutline } from "solid-heroicons/outline";
 import { ratingToWinrate } from "@draftgap/core/src/rating/ratings";
 import type { DraftResult } from "@draftgap/core/src/draft/analysis";
+import {
+    PersonalResult,
+    applyPersonalResults,
+    getPersonalResult,
+} from "@draftgap/core/src/personal/results";
+import { usePersonalResults } from "../../contexts/PersonalResultsContext";
 import { useMedia } from "../../hooks/useMedia";
 import { createMustSelectToast } from "../../utils/toast";
+import { formatPercentage } from "../../utils/rating";
 import { useUser } from "../../contexts/UserContext";
 import { useDraftSuggestions } from "../../contexts/DraftSuggestionsContext";
 import { useDataset } from "../../contexts/DatasetContext";
@@ -101,8 +108,24 @@ export default function DraftTable() {
     const { isMobileLayout } = useMedia();
     const { search, roleFilter, favouriteFilter, setFavouriteFilter } =
         useDraftFilters();
-    const { suggestions, isCalculating, error } = useDraftSuggestions();
+    const {
+        suggestions: draftSuggestions,
+        isCalculating,
+        error,
+    } = useDraftSuggestions();
+    const { results: allPersonalResults } = usePersonalResults();
     const { isFavourite, setFavourite, config } = useUser();
+
+    // Ally picks are assumed to be the user's own: in solo queue there is nobody
+    // else to choose for.
+    const personalResults = () =>
+        selection.team === "ally" ? allPersonalResults() : undefined;
+    const suggestions = createMemo(() => {
+        const results = personalResults();
+        return results
+            ? applyPersonalResults(draftSuggestions(), results)
+            : draftSuggestions();
+    });
 
     // How much one part of the score moves the draft's win rate.
     const componentWinrateDelta = (
@@ -200,6 +223,69 @@ export default function DraftTable() {
         setShowPreview(true);
     }
 
+    const personalResult = ({ championKey, role }: Suggestion) =>
+        getPersonalResult(personalResults(), championKey, role);
+
+    const personalTitle = ({ games, wins, championGames }: PersonalResult) => {
+        if (championGames === 0) {
+            return "New to you: people usually win less in their first games on a champion";
+        }
+        const otherGames = championGames - games;
+        const inRole = games
+            ? `${wins} wins in ${games} ranked games in this role (${formatPercentage(wins / games, 0)}%)`
+            : "No ranked games in this role";
+        return otherGames ? `${inRole}, ${otherGames} in other roles` : inRole;
+    };
+
+    const personalColumn: ColumnDef<Suggestion> = {
+        id: "you",
+        header: () => (
+            <span title="Your own ranked results on this champion in this role, compared with what you usually win. Small samples count for little, and other roles count for less">
+                You
+            </span>
+        ),
+        accessorFn: (suggestion) =>
+            ratingToWinrate(personalResult(suggestion)?.rating ?? 0) - 0.5,
+        cell: (info) => {
+            const result = () => personalResult(info.row.original);
+            return (
+                <Show
+                    when={result()}
+                    fallback={
+                        <div
+                            class="text-right text-neutral-600"
+                            title="No ranked games on this champion"
+                        >
+                            –
+                        </div>
+                    }
+                >
+                    {(result) => (
+                        <div title={personalTitle(result())}>
+                            <WinrateDeltaCell delta={info.getValue<number>()} />
+                        </div>
+                    )}
+                </Show>
+            );
+        },
+    };
+
+    // Set when the pick leaves its team dealing mostly one type of damage.
+    const damageWarning = (suggestion: Suggestion) => {
+        const delta = componentWinrateDelta(
+            suggestion,
+            (result) => result.allyDamageBalance.rating,
+        );
+        if (delta > -0.002) return undefined;
+        const { physicalShare } = suggestion.draftResult.allyDamageBalance;
+        const isPhysical = physicalShare > 0.5;
+        const share = isPhysical ? physicalShare : 1 - physicalShare;
+        return {
+            label: isPhysical ? "Mostly AD" : "Mostly AP",
+            title: `About ${formatPercentage(share, 0)}% of the team's damage would be ${isPhysical ? "physical" : "magic"}, which is easier to build against. Included in Winrate: ${formatPercentage(delta, 1)} points`,
+        };
+    };
+
     const columns: () => ColumnDef<Suggestion>[] = () => [
         {
             id: "favourite",
@@ -273,7 +359,19 @@ export default function DraftTable() {
             header: "Champion",
             accessorFn: (suggestion) => suggestion.championKey,
             cell: (info) => (
-                <ChampionCell championKey={info.getValue<string>()} />
+                <div class="flex items-center gap-2">
+                    <ChampionCell championKey={info.getValue<string>()} />
+                    <Show when={damageWarning(info.row.original)}>
+                        {(warning) => (
+                            <span
+                                class="text-sm uppercase text-amber-500 whitespace-nowrap"
+                                title={warning().title}
+                            >
+                                {warning().label}
+                            </span>
+                        )}
+                    </Show>
+                </div>
             ),
             sortingFn: (a, b, id) =>
                 dataset()!.championData[
@@ -317,6 +415,7 @@ export default function DraftTable() {
                       ),
                   }),
               )),
+        ...(personalResults() ? [personalColumn] : []),
         {
             id: "winrate",
             header: () => (

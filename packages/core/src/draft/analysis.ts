@@ -3,9 +3,10 @@ import { Dataset } from "../models/dataset/Dataset";
 import { Role } from "../models/Role";
 import { winrateToRating, ratingToWinrate } from "../rating/ratings";
 import { addStats, averageStats } from "../stats";
+import { DamageBalance, analyzeDamageBalance } from "./damage-balance";
 import { getStats } from "./utils";
 import { getViewRatingOffset } from "./view-baseline";
-import { PRIOR_GAMES } from "./prior";
+import { CHAMPION_PRIOR_GAMES, PRIOR_GAMES } from "./prior";
 import { getPairPriorGames } from "./pair-prior";
 import { getChampionPriorWinrate } from "./rare-pick-prior";
 
@@ -15,6 +16,8 @@ export type DraftResult = {
     allyDuoRating: AnalyzeDuosResult;
     enemyDuoRating: AnalyzeDuosResult;
     matchupRating: AnalyzeMatchupsResult;
+    allyDamageBalance: DamageBalance;
+    enemyDamageBalance: DamageBalance;
 
     totalRating: number;
     winrate: number;
@@ -71,6 +74,8 @@ export function aggregateDraftResults(results: WeightedDraftResult[]) {
             allyDuoRating: { duoResults: [], totalRating: 0 },
             enemyDuoRating: { duoResults: [], totalRating: 0 },
             matchupRating: { matchupResults: [], totalRating: 0 },
+            allyDamageBalance: { rating: 0, physicalShare: 0.5 },
+            enemyDamageBalance: { rating: 0, physicalShare: 0.5 },
             totalRating: 0,
             winrate: 0.5,
         } satisfies DraftResult;
@@ -179,6 +184,21 @@ export function aggregateDraftResults(results: WeightedDraftResult[]) {
         };
     };
 
+    const aggregateDamageBalance = (
+        getResult: (result: DraftResult) => DamageBalance,
+    ): DamageBalance => ({
+        rating: normalizedResults.reduce(
+            (total, { result, weight }) =>
+                total + getResult(result).rating * weight,
+            0,
+        ),
+        physicalShare: normalizedResults.reduce(
+            (total, { result, weight }) =>
+                total + getResult(result).physicalShare * weight,
+            0,
+        ),
+    });
+
     const byMatchup = new Map<
         string,
         AnalyzeMatchupResult & { roleWeights: Map<string, number> }
@@ -228,6 +248,12 @@ export function aggregateDraftResults(results: WeightedDraftResult[]) {
             0,
         ),
     };
+    const allyDamageBalance = aggregateDamageBalance(
+        (result) => result.allyDamageBalance,
+    );
+    const enemyDamageBalance = aggregateDamageBalance(
+        (result) => result.enemyDamageBalance,
+    );
     const totalRating = normalizedResults.reduce(
         (total, { result, weight }) => total + result.totalRating * weight,
         0,
@@ -243,6 +269,8 @@ export function aggregateDraftResults(results: WeightedDraftResult[]) {
         allyDuoRating,
         enemyDuoRating,
         matchupRating,
+        allyDamageBalance,
+        enemyDamageBalance,
         totalRating,
         winrate,
     };
@@ -260,25 +288,29 @@ export function analyzeDraft(
         dataset,
         fullDataset,
         team,
-        priorGames,
+        CHAMPION_PRIOR_GAMES,
     );
     const enemyChampionRating = analyzeChampions(
         dataset,
         fullDataset,
         enemy,
-        priorGames,
+        CHAMPION_PRIOR_GAMES,
     );
 
     const allyDuoRating = analyzeDuos(fullDataset, team, priorGames);
     const enemyDuoRating = analyzeDuos(fullDataset, enemy, priorGames);
     const matchupRating = analyzeMatchups(fullDataset, team, enemy, priorGames);
+    const allyDamageBalance = analyzeDamageBalance(fullDataset, team);
+    const enemyDamageBalance = analyzeDamageBalance(fullDataset, enemy);
 
     const totalRating =
         allyChampionRating.totalRating +
         allyDuoRating.totalRating +
-        matchupRating.totalRating -
+        matchupRating.totalRating +
+        allyDamageBalance.rating -
         enemyChampionRating.totalRating -
-        enemyDuoRating.totalRating;
+        enemyDuoRating.totalRating -
+        enemyDamageBalance.rating;
 
     const winrate = ratingToWinrate(totalRating);
 
@@ -288,6 +320,8 @@ export function analyzeDraft(
         allyDuoRating,
         enemyDuoRating,
         matchupRating,
+        allyDamageBalance,
+        enemyDamageBalance,
         totalRating,
         winrate,
     };
@@ -385,7 +419,7 @@ export function analyzeChampion(
         fullDataset,
         role,
         fullChampionRoleData,
-        priorGames,
+        Math.min(priorGames, PRIOR_GAMES),
     );
 
     const stats = addStats(

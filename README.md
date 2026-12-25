@@ -12,6 +12,7 @@ What differs from the original:
 - Win-rate deltas show how much each champion changes your odds, split into base, matchup and duo.
 - Rarely played picks stay hidden unless you search for them or favourite them, because their win rates mostly come from one-tricks.
 - The desktop app can download data for your own rank.
+- With a Riot API key in the desktop settings, suggestions also account for how you do on each champion and role in ranked solo queue. The key is stored unencrypted in the app data folder on your computer and only sent to Riot.
 - Desktop-only build analysis recommends up to three core builds and rune options from Lolalytics statistics for your selected champion.
 
 ---

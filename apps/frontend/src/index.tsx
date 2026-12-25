@@ -22,6 +22,7 @@ import { DraftSuggestionsProvider } from "./contexts/DraftSuggestionsContext";
 import { DraftAnalysisProvider } from "./contexts/DraftAnalysisContext";
 import { DatasetProvider } from "./contexts/DatasetContext";
 import { DraftFiltersProvider } from "./contexts/DraftFiltersContext";
+import { PersonalResultsProvider } from "./contexts/PersonalResultsContext";
 import { ExtraDraftAnalysisProvider } from "./contexts/ExtraDraftAnalysisContext";
 
 setupMobileVH();
@@ -51,32 +52,34 @@ render(
         >
             <UserProvider>
                 <DatasetProvider>
-                    <TooltipProvider>
-                        <DraftViewProvider>
-                            <DraftFiltersProvider>
-                                <DraftProvider>
-                                    <DraftAnalysisProvider>
-                                        <ExtraDraftAnalysisProvider>
-                                            <DraftSuggestionsProvider>
-                                                <BuildProvider>
-                                                    <LolClientProvider>
-                                                        <App />
-                                                        <Toaster
-                                                            position="bottom-right"
-                                                            toastOptions={{
-                                                                duration:
-                                                                    Infinity,
-                                                            }}
-                                                        />
-                                                    </LolClientProvider>
-                                                </BuildProvider>
-                                            </DraftSuggestionsProvider>
-                                        </ExtraDraftAnalysisProvider>
-                                    </DraftAnalysisProvider>
-                                </DraftProvider>
-                            </DraftFiltersProvider>
-                        </DraftViewProvider>
-                    </TooltipProvider>
+                    <PersonalResultsProvider>
+                        <TooltipProvider>
+                            <DraftViewProvider>
+                                <DraftFiltersProvider>
+                                    <DraftProvider>
+                                        <DraftAnalysisProvider>
+                                            <ExtraDraftAnalysisProvider>
+                                                <DraftSuggestionsProvider>
+                                                    <BuildProvider>
+                                                        <LolClientProvider>
+                                                            <App />
+                                                            <Toaster
+                                                                position="bottom-right"
+                                                                toastOptions={{
+                                                                    duration:
+                                                                        Infinity,
+                                                                }}
+                                                            />
+                                                        </LolClientProvider>
+                                                    </BuildProvider>
+                                                </DraftSuggestionsProvider>
+                                            </ExtraDraftAnalysisProvider>
+                                        </DraftAnalysisProvider>
+                                    </DraftProvider>
+                                </DraftFiltersProvider>
+                            </DraftViewProvider>
+                        </TooltipProvider>
+                    </PersonalResultsProvider>
                 </DatasetProvider>
             </UserProvider>
         </PersistQueryClientProvider>

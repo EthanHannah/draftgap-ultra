@@ -1,13 +1,15 @@
 import { DialogContent, DialogHeader, DialogTitle } from "../common/Dialog";
 import { DatasetSettings } from "./DatasetSettings";
+import { PersonalResultsSettings } from "./PersonalResultsSettings";
 
-/** Desktop only: the rank to use data from is the one thing we cannot know. */
+/** Desktop only: the things about the user that DraftGap cannot know. */
 export default function SettingsDialog() {
     return (
         <DialogContent>
             <DialogHeader>
-                <DialogTitle>Rank data</DialogTitle>
+                <DialogTitle>Settings</DialogTitle>
             </DialogHeader>
+            <PersonalResultsSettings />
             <DatasetSettings />
         </DialogContent>
     );

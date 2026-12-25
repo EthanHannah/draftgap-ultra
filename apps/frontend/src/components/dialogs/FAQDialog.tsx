@@ -21,10 +21,11 @@ export function FAQDialog() {
                 <p class="font-body">
                     DraftGap analyzes a couple of statistics, the base winrates
                     of champions, the winrates of duo's within each team and
-                    every matchup between the two teams. It calculates the
-                    winrate of each team comp after picking a possible champion,
-                    and shows this in the table. The statistical method is based
-                    on the work of{" "}
+                    every matchup between the two teams. A nearly full team that
+                    deals more than 70% physical or magic damage gets a small
+                    penalty. It calculates the winrate of each team comp after
+                    picking a possible champion, and shows this in the table.
+                    The statistical method is based on the work of{" "}
                     <a
                         href="https://www.youtube.com/@Jayensee"
                         class="text-blue-500"
@@ -50,7 +51,8 @@ export function FAQDialog() {
                 </h2>
                 <p class="font-body">
                     DraftGap only knows what champions win with on average. It
-                    does not know how well you play a champion, which can matter
+                    does not know how well you play a champion, unless you
+                    connect your own results in the settings, which can matter
                     more than the difference between two suggestions. It also
                     does not understand whole team identities such as poke,
                     dive, or split push. Treat close suggestions as ties and
@@ -82,6 +84,20 @@ export function FAQDialog() {
                     Yes, in the desktop app. Open the settings to download data
                     for a rank. Narrow ranks have fewer games, so their matchup
                     and duo numbers are less reliable.
+                </p>
+            </div>
+
+            <div>
+                <h2 class="text-2xl uppercase">What is the You column?</h2>
+                <p class="font-body">
+                    How you do on a champion in that role in ranked solo queue,
+                    compared with what you usually win. A few games barely
+                    count, a hundred or more count for a lot. Games in other
+                    roles count for less. To use it, add your Riot ID and a Riot
+                    API key in the settings of the desktop app. Champions you
+                    hardly know get up to 4 points less, because first games
+                    usually go worse. A dash means you know the champion but
+                    have no ranked games on it.
                 </p>
             </div>
 

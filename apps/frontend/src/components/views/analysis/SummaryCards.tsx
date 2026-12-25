@@ -4,6 +4,7 @@ import {
     users,
     user,
     presentationChartLine,
+    scale,
 } from "solid-heroicons/solid";
 import { JSX } from "solid-js/jsx-runtime";
 import { Team } from "@draftgap/core/src/models/Team";
@@ -51,7 +52,8 @@ export const SummaryCard = (
             }}
         >
             <div
-                class={`rounded-full h-[48px] w-[48px] flex items-center justify-center ${colorClasses()}`}
+                data-card-icon
+                class={`rounded-full h-[48px] w-[48px] shrink-0 flex items-center justify-center ${colorClasses()}`}
             >
                 <Icon path={props.icon} class="w-6" />
             </div>
@@ -82,13 +84,18 @@ export const DraftSummaryCards = (
     const draftResult = () =>
         props.team === "ally" ? allyDraftAnalysis()! : opponentDraftAnalysis()!;
 
+    const damageRating = () => draftResult().allyDamageBalance.rating;
+
     const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
     return (
         <div
             {...props}
             class={cn(
-                "grid divide-neutral-700 overflow-hidden rounded-lg bg-primary grid-cols-2 md:grid-cols-4 md:divide-x",
+                "grid divide-neutral-700 overflow-hidden rounded-lg bg-primary grid-cols-2 md:divide-x",
+                damageRating() < 0
+                    ? "md:grid-cols-5 [&>a]:px-2 [&>a]:gap-2 [&_[data-card-icon]]:size-9"
+                    : "md:grid-cols-4",
                 props.class,
             )}
         >
@@ -131,6 +138,20 @@ export const DraftSummaryCards = (
                     </>
                 }
             />
+            <Show when={damageRating() < 0}>
+                <SummaryCard
+                    team={props.team}
+                    icon={scale}
+                    title="Damage"
+                    rating={damageRating()}
+                    tooltip={
+                        <>
+                            {capitalize(props.team)} deals mostly one type of
+                            damage, which is easier to build against
+                        </>
+                    }
+                />
+            </Show>
             <SummaryCard
                 team={props.team}
                 icon={presentationChartLine}
