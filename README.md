@@ -9,12 +9,12 @@ What differs from the original:
 - Matchup and duo statistics are trusted according to how much each role pair really varies, measured from the data, instead of one fixed amount.
 - Off-role picks with tiny samples are pulled toward what rare picks usually win.
 - Flex picks are scored for every valid role assignment, weighted by its likelihood. This applies to pick and ban suggestions.
-- The desktop app shows one thing at a time: your three best picks during the draft, then your build once all enemies have picked. Clicking a champion on your turn locks it in through the League client. With "Auto lock in" on, the champion you selected in League, or else the best pick, is locked in when 5 seconds are left. The full list of picks is one click away.
+- The desktop app shows one thing at a time: your three best picks during the draft, then your build once all enemies have picked. Clicking a champion on your turn locks it in through the League client. With "Auto lock in" on, the champion you selected in League, or else the best pick, is locked in when 5 seconds are left. "Auto ban" does the same with your ban, and never bans a champion that you or a teammate wants to play. The full list of picks is one click away.
 - Rarely played picks stay hidden unless you search for them in the full list, because their win rates mostly come from one-tricks.
 - The desktop app can download data for your own rank.
 - With a Riot API key in the desktop settings, suggestions also account for how you do on each champion and role in ranked solo queue. The key is stored unencrypted in the app data folder on your computer and only sent to Riot.
 - The build screen (desktop only, from Lolalytics statistics) pairs each rune with items that its players really build, and changes boots and items for the enemy champions. Junglers also get their jungle item. Item win rates count for little, because players who are already winning buy more of them.
-- Runes and the build can be pushed to the League client, by button or automatically after locking in (off until you turn it on). DraftGap only uses one rune page, "DraftGap runes", and one item set, "DraftGap build", and replaces those each time.
+- Runes, the build and summoner spells can be pushed to the League client, by button or automatically after locking in (off until you turn it on). DraftGap only uses one rune page, "DraftGap runes", and one item set, "DraftGap build", and replaces those each time. Settings has all the automatic switches, and whether Flash goes on D or F.
 
 ## Building the Windows app
 

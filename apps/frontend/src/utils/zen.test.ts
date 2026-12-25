@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { Role } from "@draftgap/core/src/models/Role";
 import type { Suggestion } from "@draftgap/core/src/draft/suggestions";
 import { LolChampSelectChampSelectSession } from "../types/Lcu";
-import { getPickTimeLeft, lockInChampion } from "./lock-in";
+import { getTurnTimeLeft, completeTurn } from "./lock-in";
 import {
-    getActivePickAction,
+    getActiveAction,
     getBestPicks,
     getPickReason,
     PODIUM_SIZE,
@@ -153,6 +153,10 @@ const action = (values: object) => ({
 const session = (actions: object[], phase = "BAN_PICK") =>
     ({
         actions: [actions],
+        myTeam: [
+            { cellId: 3, championId: 0, championPickIntent: 99 },
+            { cellId: 4, championId: 0, championPickIntent: 86 },
+        ],
         localPlayerCellId: 3,
         isSpectating: false,
         timer: { phase },
@@ -160,17 +164,17 @@ const session = (actions: object[], phase = "BAN_PICK") =>
 
 describe("lock-in", () => {
     test("is only possible during the user's own pick", () => {
-        expect(getActivePickAction(session([action({})]))?.id).toBe(1);
+        expect(getActiveAction(session([action({})]), "pick")?.id).toBe(1);
         for (const other of [
             action({ isInProgress: false }),
             action({ completed: true }),
             action({ actorCellId: 4 }),
             action({ type: "ban" }),
         ]) {
-            expect(getActivePickAction(session([other]))).toBeUndefined();
+            expect(getActiveAction(session([other]), "pick")).toBeUndefined();
         }
         expect(
-            getActivePickAction(session([action({})], "PLANNING")),
+            getActiveAction(session([action({})], "PLANNING"), "pick"),
         ).toBeUndefined();
     });
 
@@ -179,8 +183,8 @@ describe("lock-in", () => {
         return {
             locked,
             getSession: async () => session(locked.length ? after : before),
-            getPickableChampionIds: async () => pickable,
-            lockIn: async (actionId: number, championId: number) => {
+            getAvailableIds: async () => pickable,
+            complete: async (actionId: number, championId: number) => {
                 locked.push([actionId, championId]);
             },
             wait: async () => {},
@@ -192,7 +196,7 @@ describe("lock-in", () => {
             [action({})],
             [action({ completed: true, championId: 103 })],
         );
-        expect(await lockInChampion(103, c)).toBeUndefined();
+        expect(await completeTurn("pick", 103, c)).toBeUndefined();
         expect(c.locked).toEqual([[1, 103]]);
     });
 
@@ -211,26 +215,45 @@ describe("lock-in", () => {
             client([action({}), taken("pick")]),
             client([action({})], undefined, [99]),
         ]) {
-            expect(await lockInChampion(103, c)).toBeString();
+            expect(await completeTurn("pick", 103, c)).toBeString();
             expect(c.locked).toEqual([]);
         }
     });
 
     test("reports a lock-in that League did not carry out", async () => {
         const c = client([action({})]);
-        expect(await lockInChampion(103, c)).toContain("did not confirm");
+        expect(await completeTurn("pick", 103, c)).toContain("did not confirm");
         expect(c.locked).toHaveLength(1);
     });
 
     test("says so when League only selected the champion", async () => {
         const c = client([action({})], [action({ championId: 103 })]);
-        expect(await lockInChampion(103, c)).toContain("did not lock it in");
+        expect(await completeTurn("pick", 103, c)).toContain(
+            "selected the champion",
+        );
     });
 
     test("by itself never overrules what the user just selected", async () => {
         const c = client([action({ championId: 99 })]);
-        expect(await lockInChampion(103, c, 0)).toBeString();
+        expect(await completeTurn("pick", 103, c, 0)).toBeString();
         expect(c.locked).toEqual([]);
+    });
+
+    test("bans, but never what the team wants to play", async () => {
+        const ban = (championId: number) =>
+            client(
+                [action({ type: "ban", championId: -1 })],
+                [action({ type: "ban", championId, completed: true })],
+                [],
+            );
+        const c = ban(103);
+        expect(await completeTurn("ban", 103, c, 0)).toBeUndefined();
+        expect(c.locked).toHaveLength(1);
+        for (const wanted of [99, 86]) {
+            const c = ban(wanted);
+            expect(await completeTurn("ban", wanted, c, 0)).toBeString();
+            expect(c.locked).toEqual([]);
+        }
     });
 
     test("counts down from the moment League measured the time", () => {
@@ -241,7 +264,7 @@ describe("lock-in", () => {
                 internalNowInEpochMs: 1_000_000,
                 ...timer,
             });
-            return getPickTimeLeft(value, 1_016_000);
+            return getTurnTimeLeft(value, 1_016_000);
         };
         expect(withTimer({})).toBe(4_000);
         expect(withTimer({ internalNowInEpochMs: 1_016_500 })).toBe(20_000);

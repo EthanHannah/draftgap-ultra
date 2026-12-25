@@ -4,6 +4,7 @@ import type {
     RunePage,
     StoredRunePage,
 } from "../utils/league-push";
+import type { ActionType } from "../utils/zen";
 import {
     LolChampSelectChampSelectSession,
     LolChampSelectGridChampions,
@@ -35,8 +36,20 @@ export async function getPickableChampionIds(): Promise<number[] | null> {
     return (await invoke("get_pickable_champion_ids")) as number[] | null;
 }
 
-export async function lockInChampion(actionId: number, championId: number) {
-    await invoke("lock_in_champion", { actionId, championId });
+export async function getBannableChampionIds(): Promise<number[] | null> {
+    return (await invoke("get_bannable_champion_ids")) as number[] | null;
+}
+
+export async function completeAction(
+    actionId: number,
+    championId: number,
+    actionType: ActionType,
+) {
+    await invoke("complete_action", { actionId, championId, actionType });
+}
+
+export async function setSummonerSpells(spell1Id: number, spell2Id: number) {
+    await invoke("set_summoner_spells", { spell1Id, spell2Id });
 }
 
 export async function getRunePages() {

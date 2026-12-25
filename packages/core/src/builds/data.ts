@@ -6,6 +6,7 @@ import {
     NoBuildDataError,
 } from "./lolalytics";
 import { getJungleItems } from "./jungle-items";
+import { getSummonerSpells } from "./summoner-spells";
 import { Role } from "../models/Role";
 import {
     FullBuildDataset,
@@ -610,6 +611,7 @@ export async function fetchBuildData(
                 ...option,
                 page: result?.page,
                 build: createBuild(result?.data),
+                spells: getSummonerSpells(result?.data ?? base!, dataset),
             };
         }),
     );

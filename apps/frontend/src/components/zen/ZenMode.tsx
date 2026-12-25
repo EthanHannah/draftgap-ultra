@@ -16,7 +16,7 @@ import { useDraftSuggestions } from "../../contexts/DraftSuggestionsContext";
 import { useDraftView } from "../../contexts/DraftViewContext";
 import { useLolClient } from "../../contexts/LolClientContext";
 import { useUser } from "../../contexts/UserContext";
-import { AUTO_LOCK_IN_SECONDS } from "../../utils/lock-in";
+import { AUTO_COMPLETE_SECONDS } from "../../utils/lock-in";
 import { cn } from "../../utils/style";
 import { Button, buttonVariants } from "../common/Button";
 import { Dialog, DialogTrigger } from "../common/Dialog";
@@ -43,7 +43,7 @@ export function ZenMode() {
         lockedPick,
         enemyPicksDone,
         isMyTurn,
-        pickTimeLeft,
+        turnTimeLeft,
     } = useLolClient();
     const { config } = useUser();
     const { buildPick } = useBuild();
@@ -72,14 +72,14 @@ export function ZenMode() {
         }),
     );
 
-    // Nor may it keep the best pick from being known when that is locked in.
-    const isAutoLockInNear = createMemo(
+    // Nor may it keep the best pick or ban from being known when that is made.
+    const isAutoTurnNear = createMemo(
         () =>
-            config.autoLockIn &&
-            (pickTimeLeft() ?? Infinity) <= (AUTO_LOCK_IN_SECONDS + 3) * 1000,
+            (isMyTurn() ? config.autoLockIn : config.autoBan) &&
+            (turnTimeLeft() ?? Infinity) <= (AUTO_COMPLETE_SECONDS + 3) * 1000,
     );
     createEffect(() => {
-        if (isAutoLockInNear()) setCurrentDraftView({ type: "draft" });
+        if (isAutoTurnNear()) setCurrentDraftView({ type: "draft" });
     });
 
     // The podium is always about the user's own slot, also while a teammate is

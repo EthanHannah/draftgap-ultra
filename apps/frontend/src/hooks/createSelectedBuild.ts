@@ -1,6 +1,8 @@
 import { createMemo } from "solid-js";
 import { createBuildQuery, useBuild } from "../contexts/BuildContext";
 import { useDataset } from "../contexts/DatasetContext";
+import { useUser } from "../contexts/UserContext";
+import { placeFlash } from "../utils/summoner-spells";
 import {
     CORE_TITLE,
     createRunePageData,
@@ -14,6 +16,7 @@ export function createSelectedBuild(
 ) {
     const { dataset } = useDataset();
     const { runeChoices } = useBuild();
+    const { config } = useUser();
 
     const options = () => query.data?.recommendations.options ?? [];
     // The order changes as enemies pick, but the chosen rune must not.
@@ -40,5 +43,10 @@ export function createSelectedBuild(
         };
     });
 
-    return { options, option, runePage, itemSet };
+    const spells = createMemo(() => {
+        const pair = option()?.spells;
+        return pair && placeFlash(pair, config.flashKey);
+    });
+
+    return { options, option, runePage, itemSet, spells };
 }

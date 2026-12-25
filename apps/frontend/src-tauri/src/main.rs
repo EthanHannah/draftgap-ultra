@@ -204,17 +204,36 @@ async fn get_pickable_champion_ids(state: tauri::State<'_, AppState>) -> Result<
     get_lcu_response(&state, "lol-champ-select/v1/pickable-champion-ids").await
 }
 
-/// Selects the champion for the given pick action and locks it in.
 #[tauri::command]
-async fn lock_in_champion(
+async fn get_bannable_champion_ids(state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    get_lcu_response(&state, "lol-champ-select/v1/bannable-champion-ids").await
+}
+
+/// Changes the summoner spells on D and F.
+#[tauri::command]
+async fn set_summoner_spells(
+    state: tauri::State<'_, AppState>,
+    spell1_id: u32,
+    spell2_id: u32,
+) -> Result<(), String> {
+    let path = "lol-champ-select/v1/session/my-selection";
+    let spells = json!({ "spell1Id": spell1_id, "spell2Id": spell2_id });
+    send_lcu_request(&state, Method::PATCH, path, Some(spells)).await?;
+    Ok(())
+}
+
+/// Selects the champion for the given pick or ban and completes it.
+#[tauri::command]
+async fn complete_action(
     state: tauri::State<'_, AppState>,
     action_id: u32,
     champion_id: u32,
+    action_type: String,
 ) -> Result<(), String> {
     // In one request: League can accept a separate one to complete the action
     // and still leave the champion only selected.
     let path = format!("lol-champ-select/v1/session/actions/{action_id}");
-    let action = json!({ "championId": champion_id, "completed": true, "type": "pick" });
+    let action = json!({ "championId": champion_id, "completed": true, "type": action_type });
     send_lcu_request(&state, Method::PATCH, &path, Some(action)).await?;
     Ok(())
 }
@@ -299,7 +318,9 @@ fn main() {
             get_current_summoner,
             get_grid_champions,
             get_pickable_champion_ids,
-            lock_in_champion,
+            get_bannable_champion_ids,
+            set_summoner_spells,
+            complete_action,
             get_rune_pages,
             create_rune_page,
             update_rune_page,

@@ -88,7 +88,7 @@ export function ZenBuild(props: { pushes: LeaguePushes }) {
         buildPick()?.index === lockedPick()?.index &&
         championKey() === lockedPick()?.championKey;
 
-    const { options, option, runePage, itemSet } = createSelectedBuild(
+    const { options, option, runePage, itemSet, spells } = createSelectedBuild(
         query,
         championKey,
     );
@@ -101,6 +101,9 @@ export function ZenBuild(props: { pushes: LeaguePushes }) {
         `https://ddragon.leagueoflegends.com/cdn/${dataset()!.version}/img/item/${id}.png`;
     const runeUrl = (id: number) =>
         `https://ddragon.leagueoflegends.com/cdn/img/${dataset()!.runeData[id].icon}`;
+
+    const spellUrl = (id: number) =>
+        `https://ddragon.leagueoflegends.com/cdn/${dataset()!.version}/img/spell/${dataset()!.summonerSpellData[id].id}.png`;
 
     const itemName = (id: number) => dataset()!.itemData[id].name;
     const runeName = (id: number) => dataset()!.runeData[id].name;
@@ -153,6 +156,45 @@ export function ZenBuild(props: { pushes: LeaguePushes }) {
                         {displayNameByRole[championRole()!]}
                         {isMine() ? ", locked in" : ""}
                     </p>
+                </Show>
+                <Show when={spells()}>
+                    {(pair) => (
+                        <div class="mt-5 flex flex-col items-center gap-3 [&>div]:justify-center">
+                            <ul class="flex gap-3" aria-label="Summoner spells">
+                                <For each={pair()}>
+                                    {(id) => (
+                                        <li>
+                                            <img
+                                                src={spellUrl(id)}
+                                                alt={
+                                                    dataset()!
+                                                        .summonerSpellData[id]
+                                                        .name
+                                                }
+                                                title={
+                                                    dataset()!
+                                                        .summonerSpellData[id]
+                                                        .name
+                                                }
+                                                class="h-12 w-12 rounded-full ring-2 ring-neutral-600"
+                                            />
+                                        </li>
+                                    )}
+                                </For>
+                            </ul>
+                            <Show when={isMine()}>
+                                <ZenPush
+                                    label="Push spells"
+                                    push={props.pushes.spells}
+                                    value={pair()}
+                                    isAuto={config.autoPushSpells}
+                                    onAutoChange={(isAuto) =>
+                                        setConfig("autoPushSpells", isAuto)
+                                    }
+                                />
+                            </Show>
+                        </div>
+                    )}
                 </Show>
                 <Show when={query.data}>
                     <p class="mt-5 text-base text-neutral-400">

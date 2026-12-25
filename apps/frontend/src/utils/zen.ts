@@ -70,8 +70,13 @@ export function getPickReason({ championKey, draftResult }: Suggestion) {
         .at(0);
 }
 
-/** The local player's pick, but only while it is their turn to make it. */
-export function getActivePickAction(session: LolChampSelectChampSelectSession) {
+export type ActionType = "pick" | "ban";
+
+/** The local player's pick or ban, but only while it is their turn to make it. */
+export function getActiveAction(
+    session: LolChampSelectChampSelectSession,
+    type: ActionType,
+) {
     if (session.isSpectating || session.timer.phase === "PLANNING") {
         return undefined;
     }
@@ -79,7 +84,7 @@ export function getActivePickAction(session: LolChampSelectChampSelectSession) {
         .flat()
         .find(
             (action) =>
-                action.type === "pick" &&
+                action.type === type &&
                 action.actorCellId === session.localPlayerCellId &&
                 action.isInProgress &&
                 !action.completed,
@@ -99,4 +104,15 @@ export function isChampionTaken(
                 action.championId === championId &&
                 (action.type === "ban" || action.type === "pick"),
         );
+}
+
+/** Champions that someone on the user's team, or the user, wants to play. */
+export function getWantedChampionIds(
+    session: LolChampSelectChampSelectSession,
+) {
+    return new Set(
+        session.myTeam
+            .flatMap((player) => [player.championId, player.championPickIntent])
+            .filter((id) => id > 0),
+    );
 }

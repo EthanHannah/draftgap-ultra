@@ -1,27 +1,38 @@
 import { LolChampSelectChampSelectSession } from "../types/Lcu";
-import { getActivePickAction, isChampionTaken } from "./zen";
+import {
+    ActionType,
+    getActiveAction,
+    getWantedChampionIds,
+    isChampionTaken,
+} from "./zen";
 
 /** Late enough for others to pick first, early enough to try again. */
-export const AUTO_LOCK_IN_SECONDS = 5;
+export const AUTO_COMPLETE_SECONDS = 5;
 
 const CONFIRM_ATTEMPTS = 5;
 const CONFIRM_DELAY_MS = 200;
 
-type LockInClient = {
+type DraftClient = {
     getSession: () => Promise<LolChampSelectChampSelectSession | null>;
-    getPickableChampionIds: () => Promise<number[] | null>;
-    lockIn: (actionId: number, championId: number) => Promise<void>;
+    getAvailableIds: (type: ActionType) => Promise<number[] | null>;
+    complete: (
+        actionId: number,
+        championId: number,
+        type: ActionType,
+    ) => Promise<void>;
     wait?: (ms: number) => Promise<void>;
 };
 
-/** Milliseconds left for the user's pick, or undefined without a limit. */
-export function getPickTimeLeft(
+/** Milliseconds left for the user's pick or ban, or undefined without a limit. */
+export function getTurnTimeLeft(
     session: LolChampSelectChampSelectSession,
     now: number,
 ) {
     const { isInfinite, adjustedTimeLeftInPhase, internalNowInEpochMs } =
         session.timer;
-    if (isInfinite || !internalNowInEpochMs || !getActivePickAction(session)) {
+    const action =
+        getActiveAction(session, "pick") ?? getActiveAction(session, "ban");
+    if (isInfinite || !internalNowInEpochMs || !action) {
         return undefined;
     }
     // League does not count down itself, it says what was left at that moment.
@@ -29,16 +40,17 @@ export function getPickTimeLeft(
 }
 
 /**
- * Locks a champion in and checks that League really did it. Returns a message
+ * Picks or bans a champion and checks that League really did it. Returns a message
  * for the user when it did not happen, or undefined on success.
  *
- * A lock-in cannot be undone, so the draft is read again right before it: the
+ * This cannot be undone, so the draft is read again right before it: the
  * one on screen can be up to a poll old. With `selectedId`, nothing happens if
  * the user has selected another champion in League since.
  */
-export async function lockInChampion(
+export async function completeTurn(
+    type: ActionType,
     championId: number,
-    client: LockInClient,
+    client: DraftClient,
     selectedId?: number,
 ): Promise<string | undefined> {
     const wait =
@@ -46,20 +58,30 @@ export async function lockInChampion(
         ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
 
     const session = await client.getSession();
-    const action = session && getActivePickAction(session);
-    if (!action) return "It is not your turn to pick";
-    if (selectedId !== undefined && action.championId !== selectedId) {
+    const action = session && getActiveAction(session, type);
+    if (!action) return `It is not your turn to ${type}`;
+    // League can say -1 for no champion.
+    const currentId = Math.max(0, action.championId);
+    if (selectedId !== undefined && currentId !== selectedId) {
         return "You just selected another champion";
     }
     if (isChampionTaken(session, championId)) {
         return "That champion was just banned or picked";
     }
-    const pickable = await client.getPickableChampionIds();
-    if (pickable?.length && !pickable.includes(championId)) {
-        return "You cannot pick that champion";
+    // Unless the user chose this ban themselves.
+    if (
+        type === "ban" &&
+        currentId !== championId &&
+        getWantedChampionIds(session).has(championId)
+    ) {
+        return "Your team wants to play that champion";
+    }
+    const available = await client.getAvailableIds(type);
+    if (available?.length && !available.includes(championId)) {
+        return `You cannot ${type} that champion`;
     }
 
-    await client.lockIn(action.id, championId);
+    await client.complete(action.id, championId, type);
 
     let isSelected = false;
     for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt++) {
@@ -70,7 +92,8 @@ export async function lockInChampion(
         if (isSelected && updated?.completed) return undefined;
         await wait(CONFIRM_DELAY_MS);
     }
+    const lockIn = type === "ban" ? "ban" : "lock-in";
     return isSelected
-        ? "League selected the champion but did not lock it in. Lock in there"
-        : "League did not confirm the lock-in. Check the client";
+        ? `League selected the champion but did not confirm the ${lockIn}. Do it there`
+        : `League did not confirm the ${lockIn}. Check the client`;
 }

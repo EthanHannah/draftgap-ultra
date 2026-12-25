@@ -2,10 +2,12 @@ import { createEffect, on } from "solid-js";
 import {
     createRunePage,
     deleteRunePage,
+    getChampSelectSession,
     getCurrentSummoner,
     getItemSets,
     getRunePages,
     replaceItemSets,
+    setSummonerSpells,
     updateRunePage,
 } from "../api/lcu-api";
 import { createBuildQuery, useBuild } from "../contexts/BuildContext";
@@ -18,12 +20,13 @@ import {
     pushRunePage,
     RunePage,
 } from "../utils/league-push";
+import { pushSpells, SpellPair } from "../utils/summoner-spells";
 import { createLeaguePush, LeaguePush } from "./createLeaguePush";
 import { createSelectedBuild } from "./createSelectedBuild";
 
 type BuildSet = { championKey: string; blocks: ItemSetBlock[] };
 
-/** Pushing runes and builds to the League client, one page of each. */
+/** Pushing runes, builds and summoner spells to the League client. */
 export function useLeaguePushes() {
     const { isInChampSelect } = useLolClient();
 
@@ -46,24 +49,33 @@ export function useLeaguePushes() {
         });
     });
 
+    const spells = createLeaguePush((pair: SpellPair) =>
+        pushSpells(pair, {
+            getSession: getChampSelectSession,
+            setSpells: setSummonerSpells,
+        }),
+    );
+
     // The pages may have been changed since the last game, so push again.
     createEffect(
         on(isInChampSelect, (isInChampSelect) => {
             if (!isInChampSelect) return;
             runes.reset();
             build.reset();
+            spells.reset();
         }),
     );
 
-    createAutoPush(runes, build);
+    createAutoPush(runes, build, spells);
 
-    return { runes, build };
+    return { runes, build, spells };
 }
 
 /** Loads and pushes the user's own build, whichever build is on screen. */
 function createAutoPush(
     runes: LeaguePush<RunePage>,
     build: LeaguePush<BuildSet>,
+    spells: LeaguePush<SpellPair>,
 ) {
     const { config } = useUser();
     const { buildPick } = useBuild();
@@ -85,7 +97,11 @@ function createAutoPush(
         pick,
         () => isInChampSelect() && !!pick(),
     );
-    const { runePage, itemSet } = createSelectedBuild(query, championKey);
+    const {
+        runePage,
+        itemSet,
+        spells: spellPair,
+    } = createSelectedBuild(query, championKey);
 
     // Not while a new enemy is still being taken into account.
     const isReady = () =>
@@ -107,6 +123,15 @@ function createAutoPush(
             () => (config.autoPushBuild && isReady() ? itemSet() : undefined),
             (set) => {
                 if (set) build.sendOnce(set);
+            },
+        ),
+    );
+    createEffect(
+        on(
+            () =>
+                config.autoPushSpells && isReady() ? spellPair() : undefined,
+            (pair) => {
+                if (pair) spells.sendOnce(pair);
             },
         ),
     );
