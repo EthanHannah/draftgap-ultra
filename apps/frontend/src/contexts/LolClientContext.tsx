@@ -36,6 +36,7 @@ import {
     areEnemyPicksDone,
     getLockedBuildPick,
 } from "../utils/locked-pick";
+import { getPickTimeLeft } from "../utils/lock-in";
 import { getActivePickAction } from "../utils/zen";
 import { useDraftView } from "./DraftViewContext";
 import { useBuild } from "./BuildContext";
@@ -114,6 +115,8 @@ export const createLolClientContext = () => {
     const [lockedPick, setLockedPick] =
         createSignal<ReturnType<typeof getLocalLockedPick>>();
 
+    // Read on every poll, because League itself does not count down.
+    const [pickTimeLeft, setPickTimeLeft] = createSignal<number>();
     const [enemyPicksDone, setEnemyPicksDone] = createSignal(false);
 
     const [clientState, setClientState] = createSignal<ClientState>(
@@ -337,6 +340,7 @@ export const createLolClientContext = () => {
             }
 
             setChampSelectSession(session);
+            setPickTimeLeft(getPickTimeLeft(session, Date.now()));
 
             const pick = getLocalLockedPick(session);
             if (firstTime) {
@@ -526,6 +530,7 @@ export const createLolClientContext = () => {
         localIndex,
         localRole,
         isMyTurn,
+        pickTimeLeft,
         startLolClientIntegration,
         stopLolClientIntegration,
         clientError,

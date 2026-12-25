@@ -15,6 +15,7 @@ const DEFAULT_CONFIG: DraftGapConfig = {
     language: "en_US",
     localDatasetTier: null,
     riotId: null,
+    autoLockIn: false,
     autoPushRunes: false,
     autoPushBuild: false,
 };
@@ -32,6 +33,7 @@ function createConfig() {
         localDatasetTier:
             stored.localDatasetTier ?? DEFAULT_CONFIG.localDatasetTier,
         riotId: stored.riotId ?? DEFAULT_CONFIG.riotId,
+        autoLockIn: stored.autoLockIn ?? DEFAULT_CONFIG.autoLockIn,
         autoPushRunes: stored.autoPushRunes ?? DEFAULT_CONFIG.autoPushRunes,
         autoPushBuild: stored.autoPushBuild ?? DEFAULT_CONFIG.autoPushBuild,
     });

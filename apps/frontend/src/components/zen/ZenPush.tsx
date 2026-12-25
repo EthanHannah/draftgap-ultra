@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 import { Icon } from "solid-heroicons";
 import { check } from "solid-heroicons/solid-mini";
+import { Switch } from "../common/Switch";
 import type { LeaguePush } from "../../hooks/createLeaguePush";
 
 type Props<T> = {
@@ -37,22 +38,11 @@ export function ZenPush<T>(props: Props<T>) {
                       ? "Pushed"
                       : props.label}
             </button>
-            <label class="flex min-h-11 cursor-pointer items-center gap-2 text-base text-neutral-300">
-                <input
-                    type="checkbox"
-                    role="switch"
-                    class="peer sr-only"
-                    checked={props.isAuto}
-                    onChange={(e) =>
-                        props.onAutoChange(e.currentTarget.checked)
-                    }
-                />
-                <span
-                    aria-hidden="true"
-                    class="relative h-6 w-11 rounded-full bg-neutral-700 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-secondary peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-white"
-                />
-                Auto push
-            </label>
+            <Switch
+                label="Auto push"
+                isOn={props.isAuto}
+                onChange={props.onAutoChange}
+            />
             <Show when={props.push.error()}>
                 {(message) => (
                     <p role="alert" class="text-base text-red-400">

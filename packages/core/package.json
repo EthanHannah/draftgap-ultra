@@ -1,6 +1,6 @@
 {
     "name": "@draftgap/core",
-    "version": "4.17.0",
+    "version": "4.18.0",
     "scripts": {
         "typecheck": "tsc --noEmit",
         "format": "bunx prettier . --write",

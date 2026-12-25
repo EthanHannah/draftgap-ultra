@@ -18,36 +18,46 @@ const PLACES = [
 /** The best three picks, the best one highest and in the middle. */
 export function ZenPodium(props: ZenPicksProps) {
     return (
-        <ul class="mt-auto flex items-end justify-center gap-2 px-3 pt-8 xl:gap-3">
+        <div class="mt-auto flex items-end justify-center gap-2 px-3 pt-8 xl:gap-3">
             <For each={PLACES}>
                 {(place, index) => (
                     <Show when={props.slots[index()]}>
                         {(slot) => {
-                            const isLocked = () =>
-                                props.lockedKey === slot().championKey;
+                            const isChosen = () =>
+                                props.chosenKey === slot().championKey;
 
                             return (
-                                <li
-                                    class={`flex min-w-0 max-w-75 flex-1 flex-col items-center gap-6 transition-opacity duration-200 ${place.order}`}
+                                <button
+                                    type="button"
+                                    class={`group flex min-w-0 max-w-75 flex-1 flex-col items-center gap-6 transition-opacity duration-200 focus-visible:outline-none ${place.order}`}
                                     classList={{
                                         "opacity-20":
-                                            !!props.lockedKey && !isLocked(),
+                                            !!props.chosenKey && !isChosen(),
+                                        "opacity-50":
+                                            !props.chosenKey &&
+                                            !props.isBanning &&
+                                            !props.canLock,
                                     }}
+                                    disabled={!props.canLock}
+                                    aria-label={`${props.canLock ? "Lock in " : ""}${slot().name}, ${slot().winrate ? `${slot().winrate} estimated win rate, ` : ""}${slot().note}`}
+                                    onClick={() =>
+                                        props.onLock(slot().championKey)
+                                    }
                                 >
                                     <img
                                         src={slot().imageUrl}
                                         alt=""
-                                        class={`aspect-square rounded-full object-cover ring-offset-5 ring-offset-[#101010] transition ${place.face}`}
+                                        class={`aspect-square rounded-full object-cover ring-offset-5 ring-offset-[#101010] transition group-enabled:group-hover:ring-4 group-enabled:group-hover:ring-secondary group-focus-visible:ring-4 group-focus-visible:ring-secondary ${place.face}`}
                                         classList={{
-                                            "ring-4 ring-secondary": isLocked(),
+                                            "ring-4 ring-secondary": isChosen(),
                                         }}
                                     />
                                     <span
-                                        class={`flex w-full flex-col items-center gap-1 px-2 py-5 text-center transition-colors ${place.step}`}
+                                        class={`flex w-full flex-col items-center gap-1 px-2 py-5 text-center transition-colors group-enabled:group-hover:bg-secondary group-enabled:group-hover:text-primary group-focus-visible:bg-secondary group-focus-visible:text-primary ${place.step}`}
                                         classList={{
                                             "bg-secondary text-primary":
-                                                isLocked(),
-                                            "bg-neutral-800": !isLocked(),
+                                                isChosen(),
+                                            "bg-neutral-800": !isChosen(),
                                         }}
                                     >
                                         <span class="text-2xl font-medium leading-tight xl:text-3xl">
@@ -55,10 +65,10 @@ export function ZenPodium(props: ZenPicksProps) {
                                         </span>
                                         <Show when={slot().winrate}>
                                             <span
-                                                class="text-2xl leading-tight"
+                                                class="text-2xl leading-tight group-enabled:group-hover:text-primary group-focus-visible:text-primary"
                                                 classList={{
                                                     "text-winrate-good":
-                                                        !isLocked(),
+                                                        !isChosen(),
                                                 }}
                                                 title="Your team's estimated win rate with this pick"
                                             >
@@ -69,12 +79,12 @@ export function ZenPodium(props: ZenPicksProps) {
                                             {slot().note}
                                         </span>
                                     </span>
-                                </li>
+                                </button>
                             );
                         }}
                     </Show>
                 )}
             </For>
-        </ul>
+        </div>
     );
 }

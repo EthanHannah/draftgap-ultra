@@ -11,6 +11,8 @@ export type DraftGapConfig = {
     /** Name#TAG of the user, whose own results adjust the suggestions. */
     riotId: string | null;
     /** Whether DraftGap may change its own rune page and item set unasked. */
+    /** Lock in the best pick by itself when the time is almost up. */
+    autoLockIn: boolean;
     autoPushRunes: boolean;
     autoPushBuild: boolean;
 };

@@ -7,7 +7,7 @@ use std::os::windows::process::CommandExt;
 
 use reqwest::{Client, Method};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::time::Duration;
 use tauri::async_runtime::Mutex;
 mod builds;
@@ -204,6 +204,21 @@ async fn get_pickable_champion_ids(state: tauri::State<'_, AppState>) -> Result<
     get_lcu_response(&state, "lol-champ-select/v1/pickable-champion-ids").await
 }
 
+/// Selects the champion for the given pick action and locks it in.
+#[tauri::command]
+async fn lock_in_champion(
+    state: tauri::State<'_, AppState>,
+    action_id: u32,
+    champion_id: u32,
+) -> Result<(), String> {
+    // In one request: League can accept a separate one to complete the action
+    // and still leave the champion only selected.
+    let path = format!("lol-champ-select/v1/session/actions/{action_id}");
+    let action = json!({ "championId": champion_id, "completed": true, "type": "pick" });
+    send_lcu_request(&state, Method::PATCH, &path, Some(action)).await?;
+    Ok(())
+}
+
 #[tauri::command]
 async fn get_rune_pages(state: tauri::State<'_, AppState>) -> Result<Value, String> {
     get_lcu_response(&state, "lol-perks/v1/pages").await
@@ -284,6 +299,7 @@ fn main() {
             get_current_summoner,
             get_grid_champions,
             get_pickable_champion_ids,
+            lock_in_champion,
             get_rune_pages,
             create_rune_page,
             update_rune_page,

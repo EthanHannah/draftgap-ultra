@@ -1,4 +1,12 @@
-import { createEffect, createSignal, Match, on, Show, Switch } from "solid-js";
+import {
+    createEffect,
+    createMemo,
+    createSignal,
+    Match,
+    on,
+    Show,
+    Switch,
+} from "solid-js";
 import { Icon } from "solid-heroicons";
 import { cog_6Tooth } from "solid-heroicons/solid";
 import { useBuild } from "../../contexts/BuildContext";
@@ -7,6 +15,8 @@ import { useDraft } from "../../contexts/DraftContext";
 import { useDraftSuggestions } from "../../contexts/DraftSuggestionsContext";
 import { useDraftView } from "../../contexts/DraftViewContext";
 import { useLolClient } from "../../contexts/LolClientContext";
+import { useUser } from "../../contexts/UserContext";
+import { AUTO_LOCK_IN_SECONDS } from "../../utils/lock-in";
 import { cn } from "../../utils/style";
 import { Button, buttonVariants } from "../common/Button";
 import { Dialog, DialogTrigger } from "../common/Dialog";
@@ -33,7 +43,9 @@ export function ZenMode() {
         lockedPick,
         enemyPicksDone,
         isMyTurn,
+        pickTimeLeft,
     } = useLolClient();
+    const { config } = useUser();
     const { buildPick } = useBuild();
     const { setIsPaused } = useDraftSuggestions();
     const [showSettings, setShowSettings] = createSignal(false);
@@ -59,6 +71,16 @@ export function ZenMode() {
             if (isMyTurn) setCurrentDraftView({ type: "draft" });
         }),
     );
+
+    // Nor may it keep the best pick from being known when that is locked in.
+    const isAutoLockInNear = createMemo(
+        () =>
+            config.autoLockIn &&
+            (pickTimeLeft() ?? Infinity) <= (AUTO_LOCK_IN_SECONDS + 3) * 1000,
+    );
+    createEffect(() => {
+        if (isAutoLockInNear()) setCurrentDraftView({ type: "draft" });
+    });
 
     // The podium is always about the user's own slot, also while a teammate is
     // picking or when the user already hovers a champion.

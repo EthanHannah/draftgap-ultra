@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Role } from "@draftgap/core/src/models/Role";
 import type { Suggestion } from "@draftgap/core/src/draft/suggestions";
 import { LolChampSelectChampSelectSession } from "../types/Lcu";
+import { getPickTimeLeft, lockInChampion } from "./lock-in";
 import {
     getActivePickAction,
     getBestPicks,
@@ -157,8 +158,8 @@ const session = (actions: object[], phase = "BAN_PICK") =>
         timer: { phase },
     }) as unknown as LolChampSelectChampSelectSession;
 
-describe("the user's turn", () => {
-    test("is only during the user's own pick", () => {
+describe("lock-in", () => {
+    test("is only possible during the user's own pick", () => {
         expect(getActivePickAction(session([action({})]))?.id).toBe(1);
         for (const other of [
             action({ isInProgress: false }),
@@ -171,5 +172,80 @@ describe("the user's turn", () => {
         expect(
             getActivePickAction(session([action({})], "PLANNING")),
         ).toBeUndefined();
+    });
+
+    function client(before: object[], after = before, pickable = [103, 99]) {
+        const locked: [number, number][] = [];
+        return {
+            locked,
+            getSession: async () => session(locked.length ? after : before),
+            getPickableChampionIds: async () => pickable,
+            lockIn: async (actionId: number, championId: number) => {
+                locked.push([actionId, championId]);
+            },
+            wait: async () => {},
+        };
+    }
+
+    test("locks once and confirms it", async () => {
+        const c = client(
+            [action({})],
+            [action({ completed: true, championId: 103 })],
+        );
+        expect(await lockInChampion(103, c)).toBeUndefined();
+        expect(c.locked).toEqual([[1, 103]]);
+    });
+
+    test("sends nothing when the draft changed since the click", async () => {
+        const taken = (type: string) =>
+            action({
+                id: 2,
+                actorCellId: 7,
+                completed: true,
+                championId: 103,
+                type,
+            });
+        for (const c of [
+            client([action({ isInProgress: false })]),
+            client([action({}), taken("ban")]),
+            client([action({}), taken("pick")]),
+            client([action({})], undefined, [99]),
+        ]) {
+            expect(await lockInChampion(103, c)).toBeString();
+            expect(c.locked).toEqual([]);
+        }
+    });
+
+    test("reports a lock-in that League did not carry out", async () => {
+        const c = client([action({})]);
+        expect(await lockInChampion(103, c)).toContain("did not confirm");
+        expect(c.locked).toHaveLength(1);
+    });
+
+    test("says so when League only selected the champion", async () => {
+        const c = client([action({})], [action({ championId: 103 })]);
+        expect(await lockInChampion(103, c)).toContain("did not lock it in");
+    });
+
+    test("by itself never overrules what the user just selected", async () => {
+        const c = client([action({ championId: 99 })]);
+        expect(await lockInChampion(103, c, 0)).toBeString();
+        expect(c.locked).toEqual([]);
+    });
+
+    test("counts down from the moment League measured the time", () => {
+        const withTimer = (timer: object, other = {}) => {
+            const value = session([action(other)]);
+            Object.assign(value.timer, {
+                adjustedTimeLeftInPhase: 20_000,
+                internalNowInEpochMs: 1_000_000,
+                ...timer,
+            });
+            return getPickTimeLeft(value, 1_016_000);
+        };
+        expect(withTimer({})).toBe(4_000);
+        expect(withTimer({ internalNowInEpochMs: 1_016_500 })).toBe(20_000);
+        expect(withTimer({ isInfinite: true })).toBeUndefined();
+        expect(withTimer({}, { isInProgress: false })).toBeUndefined();
     });
 });
