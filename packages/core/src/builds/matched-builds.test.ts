@@ -160,13 +160,18 @@ describe("matched builds", () => {
 
     test("swap boots for the enemy team, and say why", () => {
         const usual = create(tankRune);
-        expect(ids(usual.laterItems)).toEqual([ARMOR, MAGIC_RESIST]);
+        expect(ids(usual.laterItems)).toEqual([
+            MAGIC_RESIST_BOOTS,
+            ARMOR,
+            MAGIC_RESIST,
+        ]);
         expect(usual.items.every((item) => !item.answers.length)).toBe(true);
 
         const adapted = create(tankRune, [magicEnemy]);
         expect(ids(adapted.items)).toEqual([4, MAGIC_RESIST_BOOTS, 5, 6]);
         expect(adapted.items[1].answers).toEqual(["17"]);
-        expect(adapted.laterItems[1]).toEqual({
+        expect(ids(adapted.laterItems)[0]).toBe(ARMOR_BOOTS);
+        expect(adapted.laterItems[2]).toEqual({
             id: MAGIC_RESIST,
             answers: ["17"],
         });
@@ -206,9 +211,17 @@ describe("matched builds", () => {
                     { itemData: allItems },
                 )!.laterItems,
             );
-        expect(getLater([])).toEqual([41, 42, 43, 44, 45, 46]);
+        expect(getLater([])).toEqual([
+            MAGIC_RESIST_BOOTS,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+        ]);
         const adapted = getLater([magicEnemy]);
-        expect(adapted).toHaveLength(6);
+        expect(adapted).toHaveLength(7);
         expect(adapted.at(-1)).toBe(MAGIC_RESIST);
         expect(adapted).not.toContain(RARE);
     });
@@ -230,7 +243,9 @@ describe("matched builds", () => {
     });
 
     test("later items come from games with this core", () => {
-        expect(create(damageRune).laterItems).toEqual([]);
+        expect(ids(create(damageRune).laterItems)).toEqual([
+            MAGIC_RESIST_BOOTS,
+        ]);
         expect(ids(create(tankRune).laterItems)).not.toContain(MEJAIS);
     });
 
@@ -263,6 +278,34 @@ describe("matched builds", () => {
                 [`4_5_6_${boots}`]: [1_000, 500],
             }),
         ).toEqual([4, 5, 6]);
+    });
+
+    test("offer other boots only when they are common and boots are bought", () => {
+        const getLater = (magicResist: number, paths = sets.itemBootSet4) => {
+            const data = page(
+                GAMES,
+                rows([...DAMAGE, ...TANK], 50_000),
+                bootsRows(60_000, magicResist),
+            );
+            return ids(
+                createMatchedBuild(
+                    candidates,
+                    undefined,
+                    {
+                        ...sources,
+                        base: data,
+                        enemyBase: data,
+                        sets: { ...sets, itemBootSet4: paths },
+                    },
+                    { itemData },
+                )!.laterItems,
+            );
+        };
+        expect(getLater(11_000)).toContain(MAGIC_RESIST_BOOTS);
+        expect(getLater(9_000)).not.toContain(MAGIC_RESIST_BOOTS);
+        expect(
+            getLater(30_000, { [`1_2_3_${ARMOR}`]: [9_000, 4_500] }),
+        ).toEqual([]);
     });
 
     test("have the usual boots last when their place is not known", () => {

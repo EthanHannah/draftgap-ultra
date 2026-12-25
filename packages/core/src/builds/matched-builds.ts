@@ -36,6 +36,8 @@ const MIN_LATER_ITEM_GAMES = 30;
 const MIN_LATER_ITEM_SHARE = 0.05;
 const LATER_ITEM_COUNT = 6;
 const MIN_BOOTS_SHARE = 0.03;
+// Other boots are only worth showing when they are a common choice.
+const MIN_OTHER_BOOTS_SHARE = 0.1;
 
 // Players must buy an item this much more often for it to count as an answer.
 const ANSWER_USAGE_RATIO = 1.2;
@@ -232,18 +234,23 @@ export function createMatchedBuild(
     const order = opening?.itemIds ?? core.itemIds;
     const hasBootsInOrder = order.some((id) => bootIds.has(id));
     // Boots that are not bought during the core come last, or not at all.
-    const boots =
+    const [boots, ...otherBoots] =
         hasBootsInOrder ||
         (buysBootsWithCore(sets, core.key, bootIds) ?? usuallyBuysBoots)
             ? bootsOptions
                   .filter(({ share }) => share >= MIN_BOOTS_SHARE)
-                  .sort(byScore)[0]
-            : undefined;
+                  .sort(byScore)
+            : [];
     const items = order.flatMap((id) => {
         if (!bootIds.has(id)) return [toItem(id, CORE_SLOTS)];
         return boots ? [toItem(boots.id, BOOTS_SLOTS)] : [];
     });
     if (boots && !hasBootsInOrder) items.push(toItem(boots.id, BOOTS_SLOTS));
+
+    const alternativeBoots = otherBoots
+        .filter(({ share }) => share >= MIN_OTHER_BOOTS_SHARE)
+        .slice(0, 1)
+        .map(({ id }) => toItem(id, BOOTS_SLOTS));
 
     const later = getItemsAfterCore(sets?.coreSets, core.key);
     const laterItems = [...later.games.entries()]
@@ -268,7 +275,8 @@ export function createMatchedBuild(
 
     return {
         items,
-        laterItems,
+        // Boots are chosen early and replace a pair, so they come first.
+        laterItems: [...alternativeBoots, ...laterItems],
         /** Estimated share of this rune's players that build this core. */
         share: Math.min(1, best.runeShare * scale),
         winrate: core.winrate,
