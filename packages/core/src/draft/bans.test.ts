@@ -100,9 +100,8 @@ describe("getBanSuggestions", () => {
             suggestion("counter", Role.Top, 0.5),
         ];
         const getKeys = (picks: { championKey: string; role: Role }[]) =>
-            getBanSuggestions(dataset, enemies, new Set(), undefined, {
-                interactions: dataset,
-                picks,
+            getBanSuggestions(dataset, enemies, new Set(), {
+                protect: { interactions: dataset, picks },
             }).map((ban) => [ban.championKey, ban.counteredKey]);
 
         expect(getKeys([])[0]).toEqual(["strong", undefined]);
@@ -110,6 +109,53 @@ describe("getBanSuggestions", () => {
             "counter",
             "mine",
         ]);
+    });
+
+    test("never bans what the user is likely to play", () => {
+        const bans = getBanSuggestions(
+            dataset,
+            [
+                suggestion("popular", Role.Middle, 0.55),
+                suggestion("filler", Role.Middle, 0.5),
+            ],
+            new Set(),
+            {
+                protect: {
+                    interactions: dataset,
+                    picks: [{ championKey: "popular", role: Role.Middle }],
+                },
+            },
+        );
+        expect(bans.map((b) => b.championKey)).toEqual(["filler"]);
+    });
+
+    test("ignores strength that a teammate is as likely to get", () => {
+        const dataset = createDataset({
+            strong: { [Role.Middle]: 1000 },
+            counter: { [Role.Middle]: 1000 },
+            filler: { [Role.Middle]: 1000 },
+        });
+        const withOwnRating = (key: string, winrate: number, own: number) => {
+            const result = suggestion(key, Role.Middle, winrate);
+            result.draftResult.allyChampionRating = {
+                championResults: [{ championKey: key, rating: own }],
+            } as DraftResult["allyChampionRating"];
+            return result;
+        };
+        const enemies = [
+            // All of it is the champion itself: 55% is a rating of 35.
+            withOwnRating("strong", 0.55, 35),
+            // Good against the user's team, but not good in general.
+            withOwnRating("counter", 0.52, 0),
+            withOwnRating("filler", 0.5, 0),
+        ];
+        const getBest = (contestedRoles: Role[]) =>
+            getBanSuggestions(dataset, enemies, new Set(), {
+                contestedRoles,
+            })[0]!.championKey;
+        expect(getBest([])).toBe("strong");
+        expect(getBest([Role.Top])).toBe("strong");
+        expect(getBest([Role.Middle])).toBe("counter");
     });
 
     test("renormalizes probabilities without unavailable champions", () => {
@@ -190,7 +236,7 @@ describe("getBanSuggestions", () => {
                 suggestion("mid2", Role.Middle, 0.5),
             ],
             new Set(),
-            Role.Middle,
+            { role: Role.Middle },
         );
 
         expect(bans.map((b) => b.championKey)).toEqual(["mid", "mid2"]);

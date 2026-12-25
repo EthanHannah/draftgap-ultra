@@ -31,6 +31,7 @@ import {
     getActiveAction,
     getBestPicks,
     getPickReason,
+    getUndecidedRoles,
     getWantedChampionIds,
     PODIUM_SIZE,
 } from "../../utils/zen";
@@ -174,9 +175,10 @@ export function ZenPicks() {
     const bans = createMemo(() => {
         if (!isBanning()) return [];
         const wanted = getWantedChampionIds(champSelectSession);
-        return getBans(picksToProtect()).filter(
-            ({ championKey }) => !wanted.has(Number(championKey)),
-        );
+        return getBans(
+            picksToProtect(),
+            getUndecidedRoles(champSelectSession),
+        ).filter(({ championKey }) => !wanted.has(Number(championKey)));
     });
 
     const slots = createMemo<Slot[]>((previous) => {

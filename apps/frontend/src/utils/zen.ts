@@ -1,6 +1,7 @@
 import type { Suggestion } from "@draftgap/core/src/draft/suggestions";
 import type { Role } from "@draftgap/core/src/models/Role";
 import { LolChampSelectChampSelectSession } from "../types/Lcu";
+import { CLIENT_ROLES } from "./locked-pick";
 
 export const PODIUM_SIZE = 3;
 // Smaller effects are not worth naming as the reason to pick a champion.
@@ -115,4 +116,17 @@ export function getWantedChampionIds(
             .flatMap((player) => [player.championId, player.championPickIntent])
             .filter((id) => id > 0),
     );
+}
+
+/** Roles of teammates who have not shown yet what they want to play. */
+export function getUndecidedRoles(session: LolChampSelectChampSelectSession) {
+    return session.myTeam
+        .filter(
+            (player) =>
+                player.cellId !== session.localPlayerCellId &&
+                player.championId <= 0 &&
+                player.championPickIntent <= 0,
+        )
+        .map((player) => CLIENT_ROLES[player.assignedPosition])
+        .filter((role) => role !== undefined);
 }

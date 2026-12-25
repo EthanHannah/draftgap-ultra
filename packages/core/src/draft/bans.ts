@@ -23,6 +23,14 @@ export type BanSuggestion = {
     counteredKey?: string;
 };
 
+export type BanOptions = {
+    /** Only bans for this role. */
+    role?: Role;
+    protect?: ProtectedPicks;
+    /** Roles where a teammate has yet to choose, just like the enemy. */
+    contestedRoles?: Role[];
+};
+
 /** Champions the user is likely to play, all equally likely. */
 export type ProtectedPicks = {
     /** The dataset with matchups. */
@@ -54,18 +62,24 @@ function getCounterRatings(
 /**
  * Ranks bans by what they are worth: how often the enemy plays the champion,
  * times how much it lowers the win rate, also of the user's own picks.
+ *
+ * A teammate who has yet to choose is as likely to get a strong champion as the
+ * enemy is. Banning it then costs both teams the same, so in those roles only
+ * what the champion does against the user's team counts.
  */
 export function getBanSuggestions(
     dataset: Dataset,
     enemySuggestions: Suggestion[],
     unavailable: Set<string>,
-    role?: Role,
-    protect?: ProtectedPicks,
+    { role, protect, contestedRoles = [] }: BanOptions = {},
 ) {
+    // The user wants to be able to play these.
+    const ownKeys = protect?.picks.map((pick) => pick.championKey) ?? [];
     const counters = new Map<string, { championKey: string; rating: number }>();
     const suggestionsByRole = new Map<Role, Suggestion[]>();
     for (const s of enemySuggestions) {
         if (unavailable.has(s.championKey)) continue;
+        if (ownKeys.includes(s.championKey)) continue;
         if (role !== undefined && s.role !== role) continue;
         suggestionsByRole.set(s.role, [
             ...(suggestionsByRole.get(s.role) ?? []),
@@ -82,8 +96,7 @@ export function getBanSuggestions(
         if (totalGames === 0) continue;
 
         const winrates = suggestions.map((s) => {
-            if (!protect?.picks.length) return s.draftResult.winrate;
-            const ratings = getCounterRatings(protect, s);
+            const ratings = protect ? getCounterRatings(protect, s) : [];
             for (const counter of ratings) {
                 const best = counters.get(s.championKey);
                 if (counter.rating > (best?.rating ?? MIN_COUNTER_RATING)) {
@@ -91,8 +104,15 @@ export function getBanSuggestions(
                 }
             }
             const total = ratings.reduce((sum, { rating }) => sum + rating, 0);
+            const ownStrength = contestedRoles.includes(role)
+                ? (s.draftResult.allyChampionRating.championResults.find(
+                      (result) => result.championKey === s.championKey,
+                  )?.rating ?? 0)
+                : 0;
             return ratingToWinrate(
-                winrateToRating(s.draftResult.winrate) + total / ratings.length,
+                winrateToRating(s.draftResult.winrate) -
+                    ownStrength +
+                    total / Math.max(1, ratings.length),
             );
         });
         const expectedWinrate = winrates.reduce(

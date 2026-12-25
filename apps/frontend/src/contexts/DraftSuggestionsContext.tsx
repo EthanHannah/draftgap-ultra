@@ -11,6 +11,7 @@ import {
 import type { Suggestion } from "@draftgap/core/src/draft/suggestions";
 import {
     getBanSuggestions,
+    BanOptions,
     ProtectedPicks,
 } from "@draftgap/core/src/draft/bans";
 import { applyPersonalResults } from "@draftgap/core/src/personal/results";
@@ -129,7 +130,10 @@ export function createDraftSuggestionsContext() {
     });
 
     /** The best bans, for a user who is likely to play one of these picks. */
-    const getBans = (picks: ProtectedPicks["picks"]) => {
+    const getBans = (
+        picks: ProtectedPicks["picks"],
+        contestedRoles: BanOptions["contestedRoles"],
+    ) => {
         if (!isLoaded() || selection.type !== "ban" || !selection.team) {
             return [];
         }
@@ -140,13 +144,11 @@ export function createDraftSuggestionsContext() {
             if (championKey) unavailable.add(championKey);
         }
 
-        return getBanSuggestions(
-            dataset()!,
-            suggestions(),
-            unavailable,
-            roleFilter(),
-            { interactions: dataset30Days()!, picks },
-        );
+        return getBanSuggestions(dataset()!, suggestions(), unavailable, {
+            role: roleFilter(),
+            protect: { interactions: dataset30Days()!, picks },
+            contestedRoles,
+        });
     };
 
     return {

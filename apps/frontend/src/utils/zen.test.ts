@@ -7,6 +7,7 @@ import {
     getActiveAction,
     getBestPicks,
     getPickReason,
+    getUndecidedRoles,
     PODIUM_SIZE,
 } from "./zen";
 
@@ -259,6 +260,26 @@ describe("lock-in", () => {
         const selected = client([action({ type: "ban", championId: 86 })]);
         expect(await completeTurn("ban", 86, selected, 86)).toBeString();
         expect(selected.locked).toEqual([]);
+    });
+
+    test("knows which teammates have yet to choose", () => {
+        const value = session([]);
+        const player = (cellId: number, assignedPosition: string) => ({
+            cellId,
+            assignedPosition,
+            championId: 0,
+            championPickIntent: 0,
+        });
+        Object.assign(value, {
+            myTeam: [
+                player(3, "top"),
+                { ...player(4, "jungle"), championPickIntent: 64 },
+                player(5, "middle"),
+                { ...player(6, "bottom"), championId: 81 },
+                player(7, ""),
+            ],
+        });
+        expect(getUndecidedRoles(value)).toEqual([Role.Middle]);
     });
 
     test("counts down from the moment League measured the time", () => {
