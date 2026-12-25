@@ -7,6 +7,8 @@ export type SuggestionInput = {
     interactions: Dataset;
     team: WeightedTeamComp[];
     enemy: WeightedTeamComp[];
+    /** Also suggest picks for the enemy, which is the user while banning. */
+    needsBothTeams: boolean;
 };
 
 export type SuggestionRequest = Omit<
@@ -18,5 +20,9 @@ export type SuggestionRequest = Omit<
 };
 
 export type SuggestionResponse =
-    | { id: number; suggestions: Suggestion[] }
+    | {
+          id: number;
+          suggestions: Suggestion[];
+          enemySuggestions: Suggestion[];
+      }
     | { id: number; error: string };

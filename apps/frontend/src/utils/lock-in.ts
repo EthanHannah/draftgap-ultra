@@ -72,7 +72,11 @@ export async function completeTurn(
     if (type === "ban" && getWantedChampionIds(session).has(championId)) {
         return "Your team wants to play that champion";
     }
-    const available = await client.getAvailableIds(type);
+    // Until a ban is selected, League answers [-1] for the bans: that is no
+    // answer, and not that nothing can be banned.
+    const available = (await client.getAvailableIds(type))?.filter(
+        (id) => id > 0,
+    );
     if (available?.length && !available.includes(championId)) {
         return `You cannot ${type} that champion`;
     }

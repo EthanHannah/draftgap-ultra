@@ -11,14 +11,24 @@ self.onmessage = ({ data }: MessageEvent<SuggestionRequest>) => {
     try {
         if (data.datasets) datasets = data.datasets;
         if (!datasets) throw new Error("Recommendation data is unavailable.");
+        const { dataset, interactions } = datasets;
+        const { team, enemy } = data;
         response = {
             id: data.id,
             suggestions: getSuggestionsWithRoleUncertainty(
-                datasets.dataset,
-                datasets.interactions,
-                data.team,
-                data.enemy,
+                dataset,
+                interactions,
+                team,
+                enemy,
             ),
+            enemySuggestions: data.needsBothTeams
+                ? getSuggestionsWithRoleUncertainty(
+                      dataset,
+                      interactions,
+                      enemy,
+                      team,
+                  )
+                : [],
         };
     } catch (error) {
         response = {

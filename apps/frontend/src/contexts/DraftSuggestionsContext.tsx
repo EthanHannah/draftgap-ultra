@@ -9,7 +9,10 @@ import {
     useContext,
 } from "solid-js";
 import type { Suggestion } from "@draftgap/core/src/draft/suggestions";
-import { getBanSuggestions } from "@draftgap/core/src/draft/bans";
+import {
+    getBanSuggestions,
+    ProtectedPicks,
+} from "@draftgap/core/src/draft/bans";
 import { applyPersonalResults } from "@draftgap/core/src/personal/results";
 import { createSuggestionWorker } from "../utils/suggestion-worker";
 import { useDraftAnalysis } from "./DraftAnalysisContext";
@@ -28,6 +31,8 @@ export function createDraftSuggestionsContext() {
     const { currentDraftView } = useDraftView();
     // Best picks for the selected team, or for the enemy of the banning team.
     const [suggestions, setSuggestions] = createSignal<Suggestion[]>([]);
+    // While banning: the best picks for the user themselves.
+    const [ownSuggestions, setOwnSuggestions] = createSignal<Suggestion[]>([]);
     const [isCalculating, setIsCalculating] = createSignal(false);
     const [error, setError] = createSignal<string>();
     // Nothing is left to suggest once the user has a champion.
@@ -46,6 +51,7 @@ export function createDraftSuggestionsContext() {
             client?.clear();
             batch(() => {
                 setSuggestions([]);
+                setOwnSuggestions([]);
                 setIsCalculating(false);
                 setError(undefined);
             });
@@ -60,9 +66,11 @@ export function createDraftSuggestionsContext() {
             interactions: dataset30Days()!,
             team: isOpponentPicking() ? opponent : ally,
             enemy: isOpponentPicking() ? ally : opponent,
+            needsBothTeams: selection.type === "ban",
         };
         batch(() => {
             setSuggestions([]);
+            setOwnSuggestions([]);
             setError(undefined);
             setIsCalculating(true);
         });
@@ -80,6 +88,11 @@ export function createDraftSuggestionsContext() {
                         setSuggestions(
                             "suggestions" in response
                                 ? response.suggestions
+                                : [],
+                        );
+                        setOwnSuggestions(
+                            "enemySuggestions" in response
+                                ? response.enemySuggestions
                                 : [],
                         );
                         setError(
@@ -107,7 +120,16 @@ export function createDraftSuggestionsContext() {
             : suggestions();
     });
 
-    const banSuggestions = createMemo(() => {
+    /** The user's best picks during the bans. */
+    const rankedOwnSuggestions = createMemo(() => {
+        const results = personalResults();
+        return results
+            ? applyPersonalResults(ownSuggestions(), results)
+            : ownSuggestions();
+    });
+
+    /** The best bans, for a user who is likely to play one of these picks. */
+    const getBans = (picks: ProtectedPicks["picks"]) => {
         if (!isLoaded() || selection.type !== "ban" || !selection.team) {
             return [];
         }
@@ -123,12 +145,14 @@ export function createDraftSuggestionsContext() {
             suggestions(),
             unavailable,
             roleFilter(),
+            { interactions: dataset30Days()!, picks },
         );
-    });
+    };
 
     return {
         rankedSuggestions,
-        banSuggestions,
+        rankedOwnSuggestions,
+        getBans,
         isCalculating,
         error,
         setIsPaused,

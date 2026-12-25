@@ -1,7 +1,10 @@
 import { Role } from "../models/Role";
 import { Dataset } from "../models/dataset/Dataset";
 import { Suggestion } from "./suggestions";
+import { analyzeMatchup } from "./analysis";
+import { PRIOR_GAMES } from "./prior";
 import { getStats } from "./utils";
+import { ratingToWinrate, winrateToRating } from "../rating/ratings";
 
 export const MIN_ROLE_THREAT = 0.00005;
 
@@ -16,14 +19,50 @@ export type BanSuggestion = {
     championKey: string;
     score: number;
     threats: BanRoleThreat[];
+    /** The user's pick that this champion is the strongest into, if any. */
+    counteredKey?: string;
 };
 
+/** Champions the user is likely to play, all equally likely. */
+export type ProtectedPicks = {
+    /** The dataset with matchups. */
+    interactions: Dataset;
+    picks: { championKey: string; role: Role }[];
+};
+
+// About 1% win rate. Smaller effects are not worth naming as the reason to ban.
+const MIN_COUNTER_RATING = 7;
+
+/** How much this enemy is stronger into each of the user's picks than usual. */
+function getCounterRatings(
+    { interactions, picks }: ProtectedPicks,
+    enemy: Suggestion,
+) {
+    return picks.map(({ championKey, role }) => ({
+        championKey,
+        rating: -analyzeMatchup(
+            interactions,
+            role,
+            championKey,
+            enemy.role,
+            enemy.championKey,
+            PRIOR_GAMES,
+        ).rating,
+    }));
+}
+
+/**
+ * Ranks bans by what they are worth: how often the enemy plays the champion,
+ * times how much it lowers the win rate, also of the user's own picks.
+ */
 export function getBanSuggestions(
     dataset: Dataset,
     enemySuggestions: Suggestion[],
     unavailable: Set<string>,
     role?: Role,
+    protect?: ProtectedPicks,
 ) {
+    const counters = new Map<string, { championKey: string; rating: number }>();
     const suggestionsByRole = new Map<Role, Suggestion[]>();
     for (const s of enemySuggestions) {
         if (unavailable.has(s.championKey)) continue;
@@ -42,15 +81,28 @@ export function getBanSuggestions(
         const totalGames = games.reduce((sum, g) => sum + g, 0);
         if (totalGames === 0) continue;
 
-        const expectedWinrate = suggestions.reduce(
-            (sum, s, i) =>
-                sum + (games[i]! / totalGames) * s.draftResult.winrate,
+        const winrates = suggestions.map((s) => {
+            if (!protect?.picks.length) return s.draftResult.winrate;
+            const ratings = getCounterRatings(protect, s);
+            for (const counter of ratings) {
+                const best = counters.get(s.championKey);
+                if (counter.rating > (best?.rating ?? MIN_COUNTER_RATING)) {
+                    counters.set(s.championKey, counter);
+                }
+            }
+            const total = ratings.reduce((sum, { rating }) => sum + rating, 0);
+            return ratingToWinrate(
+                winrateToRating(s.draftResult.winrate) + total / ratings.length,
+            );
+        });
+        const expectedWinrate = winrates.reduce(
+            (sum, winrate, i) => sum + (games[i]! / totalGames) * winrate,
             0,
         );
 
         suggestions.forEach((s, i) => {
             const probability = games[i]! / totalGames;
-            const delta = s.draftResult.winrate - expectedWinrate;
+            const delta = winrates[i]! - expectedWinrate;
 
             threatsByChampion.set(s.championKey, [
                 ...(threatsByChampion.get(s.championKey) ?? []),
@@ -67,6 +119,7 @@ export function getBanSuggestions(
         banSuggestions.push({
             championKey,
             score: threats.reduce((sum, t) => sum + Math.max(0, t.threat), 0),
+            counteredKey: counters.get(championKey)?.championKey,
             threats: mainThreats.length > 0 ? mainThreats : threats.slice(0, 1),
         });
     }

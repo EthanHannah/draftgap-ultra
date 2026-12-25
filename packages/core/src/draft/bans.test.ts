@@ -82,6 +82,36 @@ describe("getBanSuggestions", () => {
         expect(b!.score).toBe(0);
     });
 
+    test("raises champions that beat the user's own picks", () => {
+        const dataset = createDataset({
+            mine: { [Role.Top]: 1000 },
+            strong: { [Role.Top]: 1000 },
+            counter: { [Role.Top]: 1000 },
+        });
+        const matchup = (key: string, enemy: string, winrate: number) => {
+            dataset.championData[key]!.statsByRole[Role.Top].matchup[Role.Top][
+                enemy
+            ] = { championKey: enemy, games: 50_000, wins: 50_000 * winrate };
+        };
+        matchup("mine", "counter", 0.4);
+        matchup("counter", "mine", 0.6);
+        const enemies = [
+            suggestion("strong", Role.Top, 0.52),
+            suggestion("counter", Role.Top, 0.5),
+        ];
+        const getKeys = (picks: { championKey: string; role: Role }[]) =>
+            getBanSuggestions(dataset, enemies, new Set(), undefined, {
+                interactions: dataset,
+                picks,
+            }).map((ban) => [ban.championKey, ban.counteredKey]);
+
+        expect(getKeys([])[0]).toEqual(["strong", undefined]);
+        expect(getKeys([{ championKey: "mine", role: Role.Top }])[0]).toEqual([
+            "counter",
+            "mine",
+        ]);
+    });
+
     test("renormalizes probabilities without unavailable champions", () => {
         const dataset = createDataset({
             a: { [Role.Top]: 500 },

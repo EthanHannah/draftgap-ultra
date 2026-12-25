@@ -63,8 +63,13 @@ export type ZenPicksProps = {
 export function ZenPicks() {
     const { dataset } = useDataset();
     const { selection, isUnavailable } = useDraft();
-    const { rankedSuggestions, banSuggestions, isCalculating, error } =
-        useDraftSuggestions();
+    const {
+        rankedSuggestions,
+        rankedOwnSuggestions,
+        getBans,
+        isCalculating,
+        error,
+    } = useDraftSuggestions();
     const {
         clientState,
         isInChampSelect,
@@ -73,6 +78,7 @@ export function ZenPicks() {
         turnTimeLeft,
         champSelectSession,
         localRole,
+        localIndex,
         lockedPick: clientLockedPick,
         enemyPicksDone,
     } = useLolClient();
@@ -95,12 +101,15 @@ export function ZenPicks() {
     // that just succeeded.
     const [confirmedKey, setConfirmedKey] = createSignal<string>();
     const lockedKey = () => clientLockedPick()?.championKey ?? confirmedKey();
+    // Bans that League refused, so that the next best one gets its turn.
+    const [refusedBans, setRefusedBans] = createSignal<string[]>([]);
     const [confirmedBanId, setConfirmedBanId] = createSignal<number>();
     // Someone can dodge while the picks are still on screen.
     createEffect(
         on(isInChampSelect, () => {
             setConfirmedKey(undefined);
             setConfirmedBanId(undefined);
+            setRefusedBans([]);
         }),
     );
     const isBanning = () => selection.type === "ban";
@@ -144,9 +153,28 @@ export function ZenPicks() {
             config,
         );
 
+    /** What the user declared to play, or else their best picks. */
+    const picksToProtect = createMemo(() => {
+        const role = localRole();
+        const intent =
+            champSelectSession.myTeam[localIndex()]?.championPickIntent;
+        const declared = rankedOwnSuggestions().find(
+            (s) =>
+                s.championKey === String(intent) &&
+                (role === undefined || s.role === role),
+        );
+        if (declared) return [declared];
+        return getBestPicks(rankedOwnSuggestions(), {
+            role,
+            limit: PODIUM_SIZE,
+            isUnavailable,
+            isFavourite,
+        });
+    });
     const bans = createMemo(() => {
+        if (!isBanning()) return [];
         const wanted = getWantedChampionIds(champSelectSession);
-        return banSuggestions().filter(
+        return getBans(picksToProtect()).filter(
             ({ championKey }) => !wanted.has(Number(championKey)),
         );
     });
@@ -168,10 +196,15 @@ export function ZenPicks() {
             return bans()
                 .filter(({ championKey }) => matchesSearch(championKey))
                 .slice(0, limit)
-                .map(({ championKey, threats }) =>
+                .map(({ championKey, threats, counteredKey }) =>
                     createSlot(
                         championKey,
-                        threats[0] ? displayNameByRole[threats[0].role] : "",
+                        [
+                            counteredKey
+                                ? `Strong into ${name(counteredKey)}`
+                                : displayNameByRole[threats[0].role],
+                            `${formatPercentage(threats[0].probability, 1)}% play rate`,
+                        ].join(", "),
                     ),
                 );
         }
@@ -215,6 +248,12 @@ export function ZenPicks() {
         const actionId = getActiveAction(champSelectSession, type)?.id;
         setLockingKey(championKey);
         setLockError(undefined);
+        const fail = (message: string) => {
+            setLockError(message);
+            if (type === "ban") {
+                setRefusedBans((keys) => [...keys, championKey]);
+            }
+        };
         try {
             const problem = await completeTurn(
                 type,
@@ -229,12 +268,12 @@ export function ZenPicks() {
                 },
                 selectedId,
             );
-            if (problem) setLockError(problem);
+            if (problem) fail(problem);
             else if (type === "ban") setConfirmedBanId(actionId);
             else setConfirmedKey(championKey);
         } catch (e) {
             console.error(`Could not ${type}`, e);
-            setLockError(`Could not ${type}, do it in League. ${e}`);
+            fail(`Could not ${type}, do it in League. ${e}`);
         } finally {
             setLockingKey(undefined);
         }
@@ -271,7 +310,10 @@ export function ZenPicks() {
             !getWantedChampionIds(champSelectSession).has(selectedId());
         if (selectedId() && canUseSelected) return String(selectedId());
         if (isCalculating()) return undefined;
-        if (type === "ban") return bans().at(0)?.championKey;
+        if (type === "ban") {
+            return bans().find((b) => !refusedBans().includes(b.championKey))
+                ?.championKey;
+        }
         return getBestPicks(rankedSuggestions(), {
             role: localRole(),
             limit: 1,

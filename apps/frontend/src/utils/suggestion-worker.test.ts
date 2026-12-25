@@ -35,7 +35,7 @@ function setup() {
     const reply = (id: number) =>
         worker.onmessage?.(
             new MessageEvent<SuggestionResponse>("message", {
-                data: { id, suggestions: [] },
+                data: { id, suggestions: [], enemySuggestions: [] },
             }),
         );
     return {

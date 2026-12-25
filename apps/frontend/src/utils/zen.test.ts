@@ -244,7 +244,8 @@ describe("lock-in", () => {
             client(
                 [action({ type: "ban", championId: -1 })],
                 [action({ type: "ban", championId, completed: true })],
-                [],
+                // What League answers before a ban is selected.
+                [-1],
             );
         const c = ban(103);
         expect(await completeTurn("ban", 103, c, 0)).toBeUndefined();
