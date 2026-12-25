@@ -265,7 +265,11 @@ export function ZenPicks() {
         const type = turn();
         const isAuto = type === "ban" ? config.autoBan : config.autoLockIn;
         if (!type || !isAuto) return undefined;
-        if (selectedId()) return String(selectedId());
+        // A teammate can hover the champion that the user selected to ban.
+        const canUseSelected =
+            type === "pick" ||
+            !getWantedChampionIds(champSelectSession).has(selectedId());
+        if (selectedId() && canUseSelected) return String(selectedId());
         if (isCalculating()) return undefined;
         if (type === "ban") return bans().at(0)?.championKey;
         return getBestPicks(rankedSuggestions(), {

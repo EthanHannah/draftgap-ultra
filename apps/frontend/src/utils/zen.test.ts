@@ -254,6 +254,10 @@ describe("lock-in", () => {
             expect(await completeTurn("ban", wanted, c, 0)).toBeString();
             expect(c.locked).toEqual([]);
         }
+        // Not even when it is already selected.
+        const selected = client([action({ type: "ban", championId: 86 })]);
+        expect(await completeTurn("ban", 86, selected, 86)).toBeString();
+        expect(selected.locked).toEqual([]);
     });
 
     test("counts down from the moment League measured the time", () => {

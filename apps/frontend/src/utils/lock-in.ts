@@ -68,12 +68,8 @@ export async function completeTurn(
     if (isChampionTaken(session, championId)) {
         return "That champion was just banned or picked";
     }
-    // Unless the user chose this ban themselves.
-    if (
-        type === "ban" &&
-        currentId !== championId &&
-        getWantedChampionIds(session).has(championId)
-    ) {
+    // League does not allow it either.
+    if (type === "ban" && getWantedChampionIds(session).has(championId)) {
         return "Your team wants to play that champion";
     }
     const available = await client.getAvailableIds(type);
