@@ -10,12 +10,14 @@ import {
 } from "solid-js";
 import type { Suggestion } from "@draftgap/core/src/draft/suggestions";
 import { getBanSuggestions } from "@draftgap/core/src/draft/bans";
+import { applyPersonalResults } from "@draftgap/core/src/personal/results";
 import { createSuggestionWorker } from "../utils/suggestion-worker";
 import { useDraftAnalysis } from "./DraftAnalysisContext";
 import { useDataset } from "./DatasetContext";
 import { useDraft } from "./DraftContext";
 import { useDraftFilters } from "./DraftFiltersContext";
 import { useDraftView } from "./DraftViewContext";
+import { usePersonalResults } from "./PersonalResultsContext";
 
 export function createDraftSuggestionsContext() {
     const { isLoaded, dataset, dataset30Days } = useDataset();
@@ -91,6 +93,18 @@ export function createDraftSuggestionsContext() {
         }
     });
 
+    const { results: allPersonalResults } = usePersonalResults();
+    // Ally picks are assumed to be the user's own: in solo queue there is nobody
+    // else to choose for.
+    const personalResults = () =>
+        selection.team === "ally" ? allPersonalResults() : undefined;
+    const rankedSuggestions = createMemo(() => {
+        const results = personalResults();
+        return results
+            ? applyPersonalResults(suggestions(), results)
+            : suggestions();
+    });
+
     const banSuggestions = createMemo(() => {
         if (!isLoaded() || selection.type !== "ban" || !selection.team) {
             return [];
@@ -110,7 +124,12 @@ export function createDraftSuggestionsContext() {
         );
     });
 
-    return { suggestions, banSuggestions, isCalculating, error };
+    return {
+        rankedSuggestions,
+        banSuggestions,
+        isCalculating,
+        error,
+    };
 }
 
 export const DraftSuggestionsContext =

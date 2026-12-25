@@ -1,7 +1,7 @@
 import { JSXElement, createContext, createSignal, useContext } from "solid-js";
 
 type DraftView = {
-    type: "draft" | "analysis" | "builds";
+    type: "draft" | "builds";
 };
 
 function createDraftViewContext() {
@@ -9,9 +9,14 @@ function createDraftViewContext() {
         type: "draft",
     });
 
+    // All picks instead of the best three, until the next champion select.
+    const [showAllPicks, setShowAllPicks] = createSignal(false);
+
     return {
         currentDraftView,
         setCurrentDraftView,
+        showAllPicks,
+        setShowAllPicks,
     };
 }
 

@@ -1,7 +1,7 @@
 import { Role } from "@draftgap/core/src/models/Role";
 import { LolChampSelectChampSelectSession } from "../types/Lcu";
 
-const CLIENT_ROLES: Record<string, Role | undefined> = {
+export const CLIENT_ROLES: Record<string, Role | undefined> = {
     top: Role.Top,
     jungle: Role.Jungle,
     middle: Role.Middle,

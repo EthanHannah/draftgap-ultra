@@ -9,8 +9,8 @@ What differs from the original:
 - Matchup and duo statistics are trusted according to how much each role pair really varies, measured from the data, instead of one fixed amount.
 - Off-role picks with tiny samples are pulled toward what rare picks usually win.
 - Flex picks are scored for every valid role assignment, weighted by its likelihood. This applies to pick and ban suggestions.
-- Win-rate deltas show how much each champion changes your odds, split into base, matchup and duo.
-- Rarely played picks stay hidden unless you search for them or favourite them, because their win rates mostly come from one-tricks.
+- The desktop app shows one thing at a time: your three best picks during the draft, then your build. Clicking a champion on your turn locks it in through the League client. The full list of picks is one click away.
+- Rarely played picks stay hidden unless you search for them in the full list, because their win rates mostly come from one-tricks.
 - The desktop app can download data for your own rank.
 - With a Riot API key in the desktop settings, suggestions also account for how you do on each champion and role in ranked solo queue. The key is stored unencrypted in the app data folder on your computer and only sent to Riot.
 - Desktop-only build analysis recommends up to three core builds and rune options from Lolalytics statistics for your selected champion.

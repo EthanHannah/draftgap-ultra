@@ -6,7 +6,6 @@ import App from "./App";
 import { DraftProvider } from "./contexts/DraftContext";
 import { LolClientProvider } from "./contexts/LolClientContext";
 import { setupAnalytics } from "./utils/analytics";
-import { TooltipProvider } from "./contexts/TooltipContext";
 import { Toaster } from "solid-toast";
 import { setupMobileVH } from "./utils/mobile";
 import { QueryClient } from "@tanstack/solid-query";
@@ -23,7 +22,6 @@ import { DraftAnalysisProvider } from "./contexts/DraftAnalysisContext";
 import { DatasetProvider } from "./contexts/DatasetContext";
 import { DraftFiltersProvider } from "./contexts/DraftFiltersContext";
 import { PersonalResultsProvider } from "./contexts/PersonalResultsContext";
-import { ExtraDraftAnalysisProvider } from "./contexts/ExtraDraftAnalysisContext";
 
 setupMobileVH();
 setupAnalytics();
@@ -53,32 +51,27 @@ render(
             <UserProvider>
                 <DatasetProvider>
                     <PersonalResultsProvider>
-                        <TooltipProvider>
-                            <DraftViewProvider>
-                                <DraftFiltersProvider>
-                                    <DraftProvider>
-                                        <DraftAnalysisProvider>
-                                            <ExtraDraftAnalysisProvider>
-                                                <DraftSuggestionsProvider>
-                                                    <BuildProvider>
-                                                        <LolClientProvider>
-                                                            <App />
-                                                            <Toaster
-                                                                position="bottom-right"
-                                                                toastOptions={{
-                                                                    duration:
-                                                                        Infinity,
-                                                                }}
-                                                            />
-                                                        </LolClientProvider>
-                                                    </BuildProvider>
-                                                </DraftSuggestionsProvider>
-                                            </ExtraDraftAnalysisProvider>
-                                        </DraftAnalysisProvider>
-                                    </DraftProvider>
-                                </DraftFiltersProvider>
-                            </DraftViewProvider>
-                        </TooltipProvider>
+                        <DraftViewProvider>
+                            <DraftFiltersProvider>
+                                <DraftProvider>
+                                    <DraftAnalysisProvider>
+                                        <DraftSuggestionsProvider>
+                                            <BuildProvider>
+                                                <LolClientProvider>
+                                                    <App />
+                                                    <Toaster
+                                                        position="bottom-right"
+                                                        toastOptions={{
+                                                            duration: Infinity,
+                                                        }}
+                                                    />
+                                                </LolClientProvider>
+                                            </BuildProvider>
+                                        </DraftSuggestionsProvider>
+                                    </DraftAnalysisProvider>
+                                </DraftProvider>
+                            </DraftFiltersProvider>
+                        </DraftViewProvider>
                     </PersonalResultsProvider>
                 </DatasetProvider>
             </UserProvider>

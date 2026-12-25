@@ -43,7 +43,7 @@ const toTeamBans = (championKeys: (string | undefined)[] = []) =>
 
 export function createDraftContext() {
     const { dataset } = useDataset();
-    const { setCurrentDraftView, currentDraftView } = useDraftView();
+    const { setCurrentDraftView } = useDraftView();
     const { resetDraftFilters } = useDraftFilters();
 
     const [allyTeam, setAllyTeam] = createStore<TeamPicks>([
@@ -77,6 +77,10 @@ export function createDraftContext() {
     const [ownedChampions, setOwnedChampions] = createSignal<Set<string>>(
         new Set(),
     );
+
+    const isUnavailable = (championKey: string) =>
+        allBans().has(championKey) ||
+        (ownedChampions().size > 0 && !ownedChampions().has(championKey));
 
     function getNextPick(team: Team) {
         const picks = team === "ally" ? allyTeam : opponentTeam;
@@ -133,7 +137,6 @@ export function createDraftContext() {
             updateSelection = true,
             resetFilters = true,
             reportEvent = true,
-            updateView = true,
         } = {},
     ) {
         batch(() => {
@@ -173,16 +176,6 @@ export function createDraftContext() {
                 } else {
                     select(team, nextIndex);
                 }
-            }
-
-            if (
-                draftFinished() &&
-                updateView &&
-                currentDraftView().type === "draft"
-            ) {
-                setCurrentDraftView({
-                    type: "analysis",
-                });
             }
 
             if (resetFilters) {
@@ -380,6 +373,7 @@ export function createDraftContext() {
         setTeamBans,
         ownedChampions,
         setOwnedChampions,
+        isUnavailable,
         pickChampion,
         hoverChampion,
         resetChampion,

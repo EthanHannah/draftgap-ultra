@@ -1,6 +1,7 @@
 import {
     batch,
     createContext,
+    createMemo,
     createSignal,
     JSX,
     onCleanup,
@@ -28,7 +29,12 @@ import { getPickedChampionKey, useDraft } from "./DraftContext";
 import { useMedia } from "../hooks/useMedia";
 import { useUser } from "./UserContext";
 import { LolalyticsRole } from "../../../dataset/src/lolalytics/roles";
-import { getLocalLockedPick, getLockedBuildPick } from "../utils/locked-pick";
+import {
+    CLIENT_ROLES,
+    getLocalLockedPick,
+    getLockedBuildPick,
+} from "../utils/locked-pick";
+import { getActivePickAction } from "../utils/zen";
 import { useDraftView } from "./DraftViewContext";
 import { useBuild } from "./BuildContext";
 
@@ -101,7 +107,7 @@ export const createLolClientContext = () => {
         selectNextPick,
     } = useDraft();
     const { isFavourite, setFavourite } = useUser();
-    const { setCurrentDraftView } = useDraftView();
+    const { setCurrentDraftView, setShowAllPicks } = useDraftView();
     const { setBuildPick } = useBuild();
     const [lockedPick, setLockedPick] =
         createSignal<ReturnType<typeof getLocalLockedPick>>();
@@ -137,6 +143,28 @@ export const createLolClientContext = () => {
             nameChangeFlag: false,
             privacy: "",
         });
+
+    const isInChampSelect = () => clientState() === ClientState.InChampSelect;
+    /** Index of the user in their own team, or -1 when that is unknown. */
+    const localIndex = createMemo(() =>
+        isInChampSelect() && !champSelectSession.isSpectating
+            ? champSelectSession.myTeam.findIndex(
+                  (player) =>
+                      player.cellId === champSelectSession.localPlayerCellId,
+              )
+            : -1,
+    );
+    const localRole = createMemo(
+        () =>
+            CLIENT_ROLES[
+                champSelectSession.myTeam[localIndex()]?.assignedPosition ?? ""
+            ],
+    );
+    const isMyTurn = createMemo(
+        () =>
+            isInChampSelect() &&
+            getActivePickAction(champSelectSession) !== undefined,
+    );
 
     let lastSelectedBanActionId: number | undefined;
 
@@ -188,7 +216,6 @@ export const createLolClientContext = () => {
                     currentSummoner.summonerId === selection.summonerId;
                 pickChampion(team, index, championKey, role, {
                     updateSelection: false,
-                    updateView: false,
                     resetFilters,
                 });
 
@@ -423,6 +450,7 @@ export const createLolClientContext = () => {
                             // Disabled: favourites import prompt repeats, likely because WebView2 drops recent localStorage writes.
                             // checkImportFavourites();
                             resetAll();
+                            setShowAllPicks(false);
                             lastSelectedBanActionId = undefined;
                         }
 
@@ -467,6 +495,10 @@ export const createLolClientContext = () => {
         clientState,
         champSelectSession,
         lockedPick,
+        isInChampSelect,
+        localIndex,
+        localRole,
+        isMyTurn,
         startLolClientIntegration,
         stopLolClientIntegration,
         clientError,

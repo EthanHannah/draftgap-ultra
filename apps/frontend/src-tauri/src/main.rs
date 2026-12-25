@@ -5,9 +5,10 @@
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
-use reqwest::Client;
+use reqwest::{Client, Method};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
+use std::time::Duration;
 use tauri::async_runtime::Mutex;
 mod builds;
 mod local_datasets;
@@ -91,6 +92,16 @@ async fn get_lcu_response(
     state: &tauri::State<'_, AppState>,
     path: &str,
 ) -> Result<serde_json::Value, String> {
+    send_lcu_request(state, Method::GET, path, None).await
+}
+
+async fn send_lcu_request(
+    state: &tauri::State<'_, AppState>,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<serde_json::Value, String> {
+    let is_read = method == Method::GET;
     let mut lcu_data_mutex = state.lcu_data.lock().await;
 
     if lcu_data_mutex.is_none() {
@@ -100,12 +111,20 @@ async fn get_lcu_response(
     }
     let lcu_data = lcu_data_mutex.as_ref().unwrap();
 
-    let res = state
+    let mut request = state
         .client
-        .get(format!("https://127.0.0.1:{}/{}", lcu_data.port, path))
-        .basic_auth(&lcu_data.username, Some(&lcu_data.password))
-        .send()
-        .await;
+        .request(
+            method,
+            format!("https://127.0.0.1:{}/{}", lcu_data.port, path),
+        )
+        .basic_auth(&lcu_data.username, Some(&lcu_data.password));
+    if !is_read {
+        request = request.timeout(Duration::from_secs(5));
+    }
+    if let Some(body) = body {
+        request = request.json(&body);
+    }
+    let res = request.send().await;
 
     let res = match res {
         Ok(res) => res,
@@ -125,8 +144,10 @@ async fn get_lcu_response(
     // 403: champ-select endpoints can be forbidden when not currently in champion select
     let is_champ_select_endpoint = path.starts_with("lol-champ-select/");
 
-    if status == reqwest::StatusCode::NOT_FOUND
-        || (is_champ_select_endpoint && status == reqwest::StatusCode::FORBIDDEN)
+    // Only reads treat those as "nothing there"; a refused write is an error.
+    if is_read
+        && (status == reqwest::StatusCode::NOT_FOUND
+            || (is_champ_select_endpoint && status == reqwest::StatusCode::FORBIDDEN))
     {
         return Ok(serde_json::Value::Null);
     }
@@ -138,6 +159,11 @@ async fn get_lcu_response(
 
     if !status.is_success() {
         return Err(format!("LCU returned {status}: {body}"));
+    }
+
+    // Writes answer with an empty body.
+    if !is_read {
+        return Ok(Value::Null);
     }
 
     let json = serde_json::from_str(&body).map_err(|e| {
@@ -172,6 +198,25 @@ async fn get_pickable_champion_ids(state: tauri::State<'_, AppState>) -> Result<
     get_lcu_response(&state, "lol-champ-select/v1/pickable-champion-ids").await
 }
 
+/// Selects the champion for the given pick action and locks it in.
+#[tauri::command]
+async fn lock_in_champion(
+    state: tauri::State<'_, AppState>,
+    action_id: u32,
+    champion_id: u32,
+) -> Result<(), String> {
+    let action = format!("lol-champ-select/v1/session/actions/{action_id}");
+    send_lcu_request(
+        &state,
+        Method::PATCH,
+        &action,
+        Some(json!({ "championId": champion_id })),
+    )
+    .await?;
+    send_lcu_request(&state, Method::POST, &format!("{action}/complete"), None).await?;
+    Ok(())
+}
+
 fn main() {
     let client = Client::builder()
         .danger_accept_invalid_certs(true)
@@ -201,6 +246,7 @@ fn main() {
             get_current_summoner,
             get_grid_champions,
             get_pickable_champion_ids,
+            lock_in_champion,
             builds::fetch_lolalytics_build,
             builds::fetch_lolalytics_item_sets,
             lolalytics::update_lolalytics_view,

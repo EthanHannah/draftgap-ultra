@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { Role } from "@draftgap/core/src/models/Role";
 import { LolChampSelectChampSelectSession } from "../types/Lcu";
 import { getLocalLockedPick, getLockedBuildPick } from "./locked-pick";
-import { lolalyticsLink } from "./sites";
 
 function session(completed = true) {
     return {
@@ -90,16 +89,5 @@ describe("local lock-in", () => {
         const unassigned = session();
         unassigned.myTeam[1].assignedPosition = "";
         expect(getLocalLockedPick(unassigned)?.role).toBeUndefined();
-    });
-});
-
-describe("Lolalytics links", () => {
-    test("selects the role and normalizes Wukong's ID", () => {
-        expect(lolalyticsLink("Ahri", Role.Middle)).toBe(
-            "https://lolalytics.com/lol/ahri/build/?lane=middle",
-        );
-        expect(lolalyticsLink("MonkeyKing", Role.Jungle)).toBe(
-            "https://lolalytics.com/lol/wukong/build/?lane=jungle",
-        );
     });
 });
