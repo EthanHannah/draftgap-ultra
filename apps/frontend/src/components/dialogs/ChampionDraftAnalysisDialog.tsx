@@ -10,7 +10,7 @@ import { useDraftAnalysis } from "../../contexts/DraftAnalysisContext";
 import { useDataset } from "../../contexts/DatasetContext";
 import { DialogContent, DialogTitle } from "../common/Dialog";
 import { cn } from "../../utils/style";
-import { displayNameByStatsSite, linkByStatsSite } from "../../utils/sites";
+import { lolalyticsLink } from "../../utils/sites";
 import { useUser } from "../../contexts/UserContext";
 import { championName } from "../../utils/i18n";
 // eslint-disable-next-line
@@ -67,15 +67,10 @@ export function ChampionDraftAnalysisDialog(props: Props) {
                         buttonVariants({ variant: "secondary" }),
                         "ml-auto mt-[64px]",
                     )}
-                    href={linkByStatsSite(
-                        config.defaultStatsSite,
-                        champion().id,
-                        role()!,
-                        config.lolalyticsTimeRange,
-                    )}
+                    href={lolalyticsLink(champion().id, role()!)}
                     target="_blank"
                 >
-                    {displayNameByStatsSite(config.defaultStatsSite)}
+                    LoLalytics
                 </a>
             </div>
             <ChampionSummaryCards

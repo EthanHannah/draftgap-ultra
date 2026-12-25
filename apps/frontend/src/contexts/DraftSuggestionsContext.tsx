@@ -3,38 +3,42 @@ import {
     batch,
     createContext,
     createEffect,
+    createMemo,
     createSignal,
     onCleanup,
     useContext,
 } from "solid-js";
 import type { Suggestion } from "@draftgap/core/src/draft/suggestions";
+import { getBanSuggestions } from "@draftgap/core/src/draft/bans";
 import { createSuggestionWorker } from "../utils/suggestion-worker";
 import { useDraftAnalysis } from "./DraftAnalysisContext";
 import { useDataset } from "./DatasetContext";
 import { useDraft } from "./DraftContext";
+import { useDraftFilters } from "./DraftFiltersContext";
 import { useDraftView } from "./DraftViewContext";
-import { useMedia } from "../hooks/useMedia";
 
 export function createDraftSuggestionsContext() {
     const { isLoaded, dataset, dataset30Days } = useDataset();
-    const { suggestionConfig, allyTeamComps, opponentTeamComps } =
+    const { allySuggestionTeamComps, opponentSuggestionTeamComps } =
         useDraftAnalysis();
-    const { bans, selection } = useDraft();
+    const { selection, allyTeam, opponentTeam, allBans } = useDraft();
+    const { roleFilter } = useDraftFilters();
     const { currentDraftView } = useDraftView();
-    const { isMobileLayout } = useMedia();
+    // Best picks for the selected team, or for the enemy of the banning team.
     const [suggestions, setSuggestions] = createSignal<Suggestion[]>([]);
     const [isCalculating, setIsCalculating] = createSignal(false);
     const [error, setError] = createSignal<string>();
     let client: ReturnType<typeof createSuggestionWorker> | undefined;
     onCleanup(() => client?.dispose());
 
+    const isOpponentPicking = createMemo(() =>
+        selection.type === "ban"
+            ? selection.team === "ally"
+            : selection.team === "opponent",
+    );
+
     createEffect(() => {
-        const view = currentDraftView();
-        if (
-            !isLoaded() ||
-            view.type !== "draft" ||
-            (isMobileLayout() && view.subType !== "draft")
-        ) {
+        if (!isLoaded() || currentDraftView().type !== "draft") {
             client?.clear();
             batch(() => {
                 setSuggestions([]);
@@ -43,16 +47,15 @@ export function createDraftSuggestionsContext() {
             });
             return;
         }
-        const isOpponent = selection.team === "opponent";
+        const ally = allySuggestionTeamComps();
+        const opponent = opponentSuggestionTeamComps();
         // Snapshot reactive values before posting; Solid store proxies cannot
-        // be structured-cloned. Datasets are immutable resource values.
+        // be structured-cloned. Datasets are immutable values.
         const input = {
             dataset: dataset()!,
             interactions: dataset30Days()!,
-            team: isOpponent ? opponentTeamComps() : allyTeamComps(),
-            enemy: isOpponent ? allyTeamComps() : opponentTeamComps(),
-            config: suggestionConfig(),
-            bans: [...bans],
+            team: isOpponentPicking() ? opponent : ally,
+            enemy: isOpponentPicking() ? ally : opponent,
         };
         batch(() => {
             setSuggestions([]);
@@ -88,7 +91,26 @@ export function createDraftSuggestionsContext() {
         }
     });
 
-    return { suggestions, isCalculating, error };
+    const banSuggestions = createMemo(() => {
+        if (!isLoaded() || selection.type !== "ban" || !selection.team) {
+            return [];
+        }
+
+        const unavailable = new Set(allBans());
+        // Includes hovers, so a teammate's intended pick is never suggested.
+        for (const { championKey } of [...allyTeam, ...opponentTeam]) {
+            if (championKey) unavailable.add(championKey);
+        }
+
+        return getBanSuggestions(
+            dataset()!,
+            suggestions(),
+            unavailable,
+            roleFilter(),
+        );
+    });
+
+    return { suggestions, banSuggestions, isCalculating, error };
 }
 
 export const DraftSuggestionsContext =

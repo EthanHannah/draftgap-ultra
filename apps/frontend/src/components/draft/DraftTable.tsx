@@ -13,10 +13,13 @@ import { Suggestion } from "@draftgap/core/src/draft/suggestions";
 import { Table } from "../common/Table";
 import ChampionCell from "../common/ChampionCell";
 import { RoleCell } from "../common/RoleCell";
-import { batch, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, Show, untrack } from "solid-js";
 import { Icon } from "solid-heroicons";
 import { star } from "solid-heroicons/solid";
 import { star as starOutline } from "solid-heroicons/outline";
+import { ratingToWinrate } from "@draftgap/core/src/rating/ratings";
+import type { DraftResult } from "@draftgap/core/src/draft/analysis";
+import { useMedia } from "../../hooks/useMedia";
 import { createMustSelectToast } from "../../utils/toast";
 import { useUser } from "../../contexts/UserContext";
 import { useDraftSuggestions } from "../../contexts/DraftSuggestionsContext";
@@ -26,76 +29,96 @@ import { informationCircle } from "solid-heroicons/solid-mini";
 import { Dialog } from "../common/Dialog";
 import { ChampionDraftAnalysisDialog } from "../dialogs/ChampionDraftAnalysisDialog";
 import { Team } from "@draftgap/core/src/models/Team";
-import { championName } from "../../utils/i18n";
-import { useDraftAnalysis } from "../../contexts/DraftAnalysisContext";
-import { ratingToWinrate } from "@draftgap/core/src/rating/ratings";
-import type { DraftResult } from "@draftgap/core/src/draft/analysis";
-import { getChampionScaling } from "@draftgap/core/src/draft/scaling";
+import { championMatchesSearch } from "../../utils/search";
+import { focusSearch } from "./Search";
+import { createTableKeyboardNavigation } from "../../hooks/createTableKeyboardNavigation";
+import { ChampionContextMenuContent } from "./ChampionContextMenu";
+import {
+    PreviewDraftAnalysisProvider,
+    PreviewPick,
+    useDraftAnalysis,
+} from "../../contexts/DraftAnalysisContext";
 
 function getRoundedWinrateDelta(delta: number) {
     return Number((delta * 100).toFixed(2));
 }
 
-function formatWinrateDelta(delta: number) {
-    const roundedDelta = getRoundedWinrateDelta(delta);
-    return `${roundedDelta > 0 ? "+" : ""}${roundedDelta.toFixed(2)}`;
-}
-
-function WinrateDeltaText(props: { delta: number }) {
+function WinrateDeltaCell(props: { delta: number }) {
     const roundedDelta = () => getRoundedWinrateDelta(props.delta);
 
     return (
-        <span
-            class="suggestion-stat transition-opacity"
+        <div
+            class="flex justify-end"
             classList={{
                 "text-winrate-good": roundedDelta() > 0,
                 "text-winrate-shiggo": roundedDelta() < 0,
                 "text-winrate-okay": roundedDelta() === 0,
             }}
-            style={{
-                "font-variant-numeric": "tabular-nums",
-            }}
+            style={{ "font-variant-numeric": "tabular-nums" }}
         >
-            {formatWinrateDelta(props.delta)}
-        </span>
+            {roundedDelta() > 0 ? "+" : ""}
+            {roundedDelta().toFixed(2)}
+        </div>
+    );
+}
+
+function PreviewDialogContent(props: { pick: PreviewPick }) {
+    // Champion shown in the dialog; starts at the previewed champion and can
+    // change when clicking matchups/duos inside the dialog.
+    const [shown, setShown] = createSignal<{
+        team: Team;
+        championKey: string;
+    }>(
+        untrack(() => ({
+            team: props.pick.team,
+            championKey: props.pick.championKey,
+        })),
+    );
+
+    return (
+        <ChampionDraftAnalysisDialog
+            team={shown().team}
+            championKey={shown().championKey}
+            openChampionDraftAnalysisModal={(team, championKey) =>
+                setShown({ team, championKey })
+            }
+        />
     );
 }
 
 export default function DraftTable() {
-    const { dataset, dataset30Days } = useDataset();
-    const { selection, pickChampion, select, bans, ownedChampions } =
-        useDraft();
+    const { dataset } = useDataset();
     const {
-        search,
-        roleFilter,
-        setRoleFilter,
-        favouriteFilter,
-        setFavouriteFilter,
-        scalingFilter,
-    } = useDraftFilters();
+        selection,
+        selectedChampionKey,
+        pickChampion,
+        select,
+        allBans,
+        ownedChampions,
+    } = useDraft();
+    const { allyTeamComp, opponentTeamComp, suggestionBaseline } =
+        useDraftAnalysis();
+    const { isMobileLayout } = useMedia();
+    const { search, roleFilter, favouriteFilter, setFavouriteFilter } =
+        useDraftFilters();
     const { suggestions, isCalculating, error } = useDraftSuggestions();
-    const { allyDraftAnalysis, opponentDraftAnalysis } = useDraftAnalysis();
     const { isFavourite, setFavourite, config } = useUser();
 
-    const draftAnalysisBeforePick = () =>
-        selection.team === "opponent"
-            ? opponentDraftAnalysis()
-            : allyDraftAnalysis();
-
+    // How much one part of the score moves the draft's win rate.
     const componentWinrateDelta = (
         suggestion: Suggestion,
         getComponentRating: (result: DraftResult) => number,
     ) => {
-        const beforePick = draftAnalysisBeforePick();
-        if (!beforePick) return 0;
+        const baseline = suggestionBaseline();
+        if (!baseline) return 0;
 
         const ratingDelta =
             getComponentRating(suggestion.draftResult) -
-            getComponentRating(beforePick);
+            getComponentRating(baseline);
 
         return (
-            ratingToWinrate(beforePick.totalRating + ratingDelta) -
-            beforePick.winrate
+            ratingToWinrate(baseline.totalRating + ratingDelta) -
+            baseline.winrate
         );
     };
 
@@ -103,32 +126,31 @@ export default function DraftTable() {
         // If we don't have owned champions, we are not logged in, so we own all champions.
         ownedChampions().size === 0 || ownedChampions().has(championKey);
 
+    const isUnavailable = (championKey: string) =>
+        allBans().has(championKey) || !ownsChampion(championKey);
+
     const filteredSuggestions = () => {
-        let filtered = suggestions();
-        if (config.hideLimitedEvidencePicks) {
-            filtered = filtered.filter((s) => s.evidence.level === "supported");
-        }
+        // Rarely played picks are there for whoever plays them, but should not
+        // crowd the list for everyone else.
+        let filtered = suggestions().filter(
+            (s) =>
+                !s.isNiche ||
+                search() !== "" ||
+                isFavourite(s.championKey, s.role) ||
+                isSelectedChampion(s),
+        );
         if (!dataset()) {
             return filtered;
         }
 
         if (search()) {
-            const str = search()
-                .replaceAll(/[^a-zA-Z0-9\u4e00-\u9fff]/g, "")
-                .toLowerCase();
-            filtered = filtered.filter((s) => {
-                const champion = dataset()!.championData[s.championKey];
-                return (
-                    champion.name
-                        .replaceAll(/[^a-zA-Z0-9\u4e00-\u9fff]/g, "")
-                        .toLowerCase()
-                        .includes(str) ||
-                    championName(champion, config)
-                        .replaceAll(/[^a-zA-Z0-9\u4e00-\u9fff]/g, "")
-                        .toLowerCase()
-                        .includes(str)
-                );
-            });
+            filtered = filtered.filter((s) =>
+                championMatchesSearch(
+                    dataset()!.championData[s.championKey],
+                    search(),
+                    config,
+                ),
+            );
         }
 
         if (roleFilter() !== undefined) {
@@ -141,117 +163,41 @@ export default function DraftTable() {
             );
         }
 
-        const scaling = scalingFilter();
-        if (scaling !== undefined) {
-            const scalingDataset = dataset30Days();
-            filtered = filtered.filter(
-                (s) =>
-                    getChampionScaling(
-                        scalingDataset?.championData[s.championKey]
-                            ?.statsByRole[s.role],
-                    ) === scaling,
-            );
-        }
-
-        if (config.showFavouritesAtTop) {
-            // Sort is normally in place, but then tanstack table does not see the update.
-            filtered = [...filtered].sort((a, b) => {
-                const aFav = isFavourite(a.championKey, a.role);
-                const bFav = isFavourite(b.championKey, b.role);
-                if (aFav && !bFav) {
-                    return -1;
-                } else if (!aFav && bFav) {
-                    return 1;
-                } else {
-                    return 0;
-                }
-            });
-        }
-
-        if (config.banPlacement === "hidden") {
-            filtered = filtered.filter((s) => !bans.includes(s.championKey));
-        } else if (config.banPlacement === "bottom") {
-            filtered = [...filtered].sort((a, b) => {
-                const aBanned = bans.includes(a.championKey);
-                const bBanned = bans.includes(b.championKey);
-                if (aBanned && !bBanned) {
-                    return 1;
-                } else if (!aBanned && bBanned) {
-                    return -1;
-                } else {
-                    return 0;
-                }
-            });
-        }
-
-        if (config.unownedPlacement === "hidden") {
-            filtered = filtered.filter((s) => ownsChampion(s.championKey));
-        } else if (config.unownedPlacement === "bottom") {
-            filtered = [...filtered].sort((a, b) => {
-                const aUnowned = !ownsChampion(a.championKey);
-                const bUnowned = !ownsChampion(b.championKey);
-                if (aUnowned && !bUnowned) {
-                    return 1;
-                } else if (!aUnowned && bUnowned) {
-                    return -1;
-                } else {
-                    return 0;
-                }
-            });
-        }
-
-        return filtered;
+        // Stable partition: banned and unowned champions go to the bottom.
+        return [
+            ...filtered.filter((s) => !isUnavailable(s.championKey)),
+            ...filtered.filter((s) => isUnavailable(s.championKey)),
+        ];
     };
 
-    const [analysisPick, _setAnalysisPick] = createSignal<{
-        team: Team;
-        championKey: string;
-    }>();
-    const [showAnalysisPick, setShowAnalysisPick] = createSignal(false);
-    const [savedRoleFilter, setSavedRoleFilter] = createSignal<Role>();
+    // Role the champion in the selected slot is currently played in, so only
+    // that row is highlighted instead of every role of the champion.
+    const selectedChampionRole = () => {
+        const key = selectedChampionKey();
+        if (!key) return undefined;
+        const comp =
+            selection.team === "opponent" ? opponentTeamComp() : allyTeamComp();
+        return [...comp.entries()].find(([, k]) => k === key)?.[0];
+    };
 
-    function setAnalysisPick(
-        pick:
-            | { team: Team; championKey: string; role: Role | undefined }
-            | undefined,
-    ) {
-        batch(() => {
-            if (!pick) {
-                pickChampion(
-                    selection.team!,
-                    selection.index,
-                    undefined,
-                    undefined,
-                    {
-                        updateSelection: false,
-                        resetFilters: false,
-                        reportEvent: false,
-                        updateView: false,
-                    },
-                );
-                setRoleFilter(savedRoleFilter());
-                setSavedRoleFilter(undefined);
-                setShowAnalysisPick(false);
-                return;
-            }
-            if (pick.role !== undefined) {
-                setSavedRoleFilter(roleFilter());
-                pickChampion(
-                    selection.team!,
-                    selection.index,
-                    pick.championKey,
-                    pick.role,
-                    {
-                        updateSelection: false,
-                        resetFilters: false,
-                        reportEvent: false,
-                        updateView: false,
-                    },
-                );
-            }
-            _setAnalysisPick(pick);
-            setShowAnalysisPick(true);
+    const isSelectedChampion = (suggestion: Suggestion) => {
+        if (suggestion.championKey !== selectedChampionKey()) return false;
+        const role = selectedChampionRole();
+        return role === undefined || suggestion.role === role;
+    };
+
+    const [previewPick, setPreviewPick] = createSignal<PreviewPick>();
+    const [showPreview, setShowPreview] = createSignal(false);
+
+    function openPreview(championKey: string, role: Role | undefined) {
+        if (!selection.team) return;
+        setPreviewPick({
+            team: selection.team,
+            index: selection.index,
+            championKey,
+            role,
         });
+        setShowPreview(true);
     }
 
     const columns: () => ColumnDef<Suggestion>[] = () => [
@@ -315,8 +261,7 @@ export default function DraftTable() {
             enableSorting: false,
         },
         {
-            id: "role",
-            header: () => <span class="sr-only">Role</span>,
+            header: "Role",
             accessorFn: (suggestion) => suggestion.role,
             cell: (info) => <RoleCell role={info.getValue<Role>()} />,
             meta: {
@@ -325,21 +270,10 @@ export default function DraftTable() {
             sortDescFirst: false,
         },
         {
-            header: "Champ",
+            header: "Champion",
             accessorFn: (suggestion) => suggestion.championKey,
             cell: (info) => (
-                <ChampionCell
-                    championKey={info.getValue<string>()}
-                    subtitle={
-                        info.row.original.evidence.level === "supported"
-                            ? undefined
-                            : info.row.original.evidence.level ===
-                                "very-limited"
-                              ? "Very limited evidence"
-                              : "Limited evidence"
-                    }
-                    subtitleTitle="Evidence behind this ranking is limited by sparse data or unvalidated composition adjustments. This is not a bad-matchup warning or a probability of winning. You can still select this pick."
-                />
+                <ChampionCell championKey={info.getValue<string>()} />
             ),
             sortingFn: (a, b, id) =>
                 dataset()!.championData[
@@ -348,117 +282,53 @@ export default function DraftTable() {
                     dataset()!.championData[b.getValue<string>(id)].name,
                 ),
         },
-        ...(config.showAdvancedWinrates
-            ? ([
-                  {
-                      header: "Base Δ",
+        ...(isMobileLayout()
+            ? []
+            : (
+                  [
+                      [
+                          "Base",
+                          "Strength of the champion itself",
+                          (r) => r.allyChampionRating.totalRating,
+                      ],
+                      [
+                          "Matchup",
+                          "Matchups against the known enemies",
+                          (r) => r.matchupRating.totalRating,
+                      ],
+                      [
+                          "Duo",
+                          "Synergy with the known teammates",
+                          (r) => r.allyDuoRating.totalRating,
+                      ],
+                  ] satisfies [
+                      string,
+                      string,
+                      (result: DraftResult) => number,
+                  ][]
+              ).map(
+                  ([header, title, getRating]): ColumnDef<Suggestion> => ({
+                      id: header.toLowerCase(),
+                      header: () => <span title={title}>{header}</span>,
                       accessorFn: (suggestion) =>
-                          componentWinrateDelta(
-                              suggestion,
-                              (result) => result.allyChampionRating.totalRating,
-                          ),
+                          componentWinrateDelta(suggestion, getRating),
                       cell: (info) => (
-                          <div class="flex justify-end">
-                              <WinrateDeltaText
-                                  delta={info.getValue<number>()}
-                              />
-                          </div>
+                          <WinrateDeltaCell delta={info.getValue<number>()} />
                       ),
-                  },
-                  {
-                      header: "Matchup Δ",
-                      accessorFn: (suggestion) =>
-                          componentWinrateDelta(
-                              suggestion,
-                              (result) => result.matchupRating.totalRating,
-                          ),
-                      cell: (info) => (
-                          <div class="flex justify-end">
-                              <WinrateDeltaText
-                                  delta={info.getValue<number>()}
-                              />
-                          </div>
-                      ),
-                  },
-                  {
-                      header: "Duo Δ",
-                      accessorFn: (suggestion) =>
-                          componentWinrateDelta(
-                              suggestion,
-                              (result) => result.allyDuoRating.totalRating,
-                          ),
-                      cell: (info) => (
-                          <div class="flex justify-end">
-                              <WinrateDeltaText
-                                  delta={info.getValue<number>()}
-                              />
-                          </div>
-                      ),
-                  },
-              ] as ColumnDef<Suggestion>[])
-            : []),
+                  }),
+              )),
         {
-            id: "context",
+            id: "winrate",
             header: () => (
-                <span title="Adjustment from the champion's usual draft situations to likely teammates and opponents in this draft">
-                    Situational Δ
+                <span title="Change in your team's estimated win rate when this champion is picked">
+                    Winrate
                 </span>
             ),
             accessorFn: (suggestion) =>
-                suggestion.contextResult.adjustedWinrate -
-                suggestion.draftResult.winrate,
+                suggestion.draftResult.winrate -
+                (suggestionBaseline()?.winrate ?? 0.5),
             cell: (info) => (
-                <div class="flex justify-end">
-                    <WinrateDeltaText delta={info.getValue<number>()} />
-                </div>
-            ),
-        },
-        {
-            id: "blindability",
-            header: () => (
-                <span title="Adjustment for teammate downside and exposure to likely enemy counters">
-                    Blind Δ
-                </span>
-            ),
-            accessorFn: (suggestion) =>
-                suggestion.blindabilityResult.adjustedWinrate -
-                suggestion.contextResult.adjustedWinrate,
-            cell: (info) => (
-                <div class="flex justify-end">
-                    <WinrateDeltaText delta={info.getValue<number>()} />
-                </div>
-            ),
-        },
-        {
-            id: "composition",
-            header: () => (
-                <span title="Adjustment for allied composition needs plus a smaller response to known enemy frontline, engage, peel, and waveclear">
-                    Comp Δ
-                </span>
-            ),
-            accessorFn: (suggestion) =>
-                suggestion.adjustedWinrate -
-                suggestion.blindabilityResult.adjustedWinrate,
-            cell: (info) => (
-                <div class="flex justify-end">
-                    <WinrateDeltaText delta={info.getValue<number>()} />
-                </div>
-            ),
-        },
-        {
-            id: "final",
-            header: () => (
-                <span title="Final recommendation after blindability and composition adjustments">
-                    Final Δ
-                </span>
-            ),
-            accessorFn: (suggestion) =>
-                suggestion.adjustedWinrate -
-                (draftAnalysisBeforePick()?.winrate ?? 0.5),
-            cell: (info) => (
-                <div class="flex justify-end">
-                    <WinrateDeltaText delta={info.getValue<number>()} />
-                </div>
+                <WinrateDeltaCell delta={info.getValue<number>()} />
             ),
         },
         {
@@ -468,11 +338,10 @@ export default function DraftTable() {
                     tabIndex={-1}
                     onClick={(e) => {
                         e.stopPropagation();
-                        setAnalysisPick({
-                            team: selection.team!,
-                            championKey: info.row.original.championKey,
-                            role: info.row.original.role,
-                        });
+                        openPreview(
+                            info.row.original.championKey,
+                            info.row.original.role,
+                        );
                     }}
                     class="py-2"
                 >
@@ -503,7 +372,7 @@ export default function DraftTable() {
         getSortedRowModel: getSortedRowModel(),
     });
 
-    function pick(row: Row<Suggestion>) {
+    function pick(row: Row<Suggestion>, e: MouseEvent | KeyboardEvent) {
         if (!selection.team) {
             createMustSelectToast();
             return;
@@ -516,62 +385,12 @@ export default function DraftTable() {
             row.original.role,
         );
 
-        document.getElementById("draftTableSearch")?.focus();
+        if (e instanceof KeyboardEvent) {
+            focusSearch();
+        }
     }
 
-    onMount(() => {
-        const draftTable = document.getElementById("draft-table");
-
-        const onKeyDown = (e: KeyboardEvent) => {
-            const activeElement = document.activeElement;
-            if (
-                activeElement?.tagName === "INPUT" &&
-                e.key !== "ArrowUp" &&
-                e.key !== "ArrowDown"
-            ) {
-                return;
-            }
-
-            const selectFirstRow = () => {
-                (
-                    draftTable!.querySelector("tbody tr") as HTMLTableRowElement
-                )?.focus();
-            };
-
-            if (e.key === "ArrowLeft" || e.key === "h") {
-                e.preventDefault();
-                select("ally");
-            } else if (e.key === "ArrowRight" || e.key === "l") {
-                e.preventDefault();
-                select("opponent");
-            } else if (e.key === "ArrowUp" || e.key === "k") {
-                e.preventDefault();
-                if (!activeElement || activeElement.tagName !== "TR") {
-                    selectFirstRow();
-                    return;
-                }
-                const previous =
-                    activeElement.previousSibling as HTMLTableRowElement;
-                if (previous.tagName === "TR") {
-                    previous.focus();
-                }
-            } else if (e.key === "ArrowDown" || e.key === "j") {
-                e.preventDefault();
-                if (!activeElement || activeElement.tagName !== "TR") {
-                    selectFirstRow();
-                    return;
-                }
-                const next = activeElement.nextSibling as HTMLTableRowElement;
-                if (next.tagName === "TR") {
-                    next.focus();
-                }
-            }
-        };
-        window.addEventListener("keydown", onKeyDown);
-        onCleanup(() => {
-            window.removeEventListener("keydown", onKeyDown);
-        });
-    });
+    createTableKeyboardNavigation("draft-table", (team) => select(team));
 
     return (
         <>
@@ -589,30 +408,37 @@ export default function DraftTable() {
                 table={table}
                 onClickRow={pick}
                 rowClassName={(r) =>
-                    bans.find((b) => b === r.original.championKey) ||
-                    !ownsChampion(r.original.championKey)
-                        ? "opacity-30"
-                        : r.original.evidence.level === "very-limited"
-                          ? "[&_img]:grayscale-60 [&_img]:opacity-70 [&_.suggestion-stat]:opacity-70 hover:[&_.suggestion-stat]:opacity-100 focus:[&_.suggestion-stat]:opacity-100"
-                          : r.original.evidence.level === "limited"
-                            ? "[&_img]:grayscale-30 [&_img]:opacity-85 [&_.suggestion-stat]:opacity-85 hover:[&_.suggestion-stat]:opacity-100 focus:[&_.suggestion-stat]:opacity-100"
-                            : ""
+                    isSelectedChampion(r.original)
+                        ? "bg-neutral-800! shadow-[inset_3px_0_0_var(--color-neutral-300)]"
+                        : isUnavailable(r.original.championKey)
+                          ? "opacity-30"
+                          : ""
                 }
+                rowContextMenu={(row) => (
+                    <ChampionContextMenuContent
+                        championKey={row.original.championKey}
+                        role={row.original.role}
+                        onAnalysis={
+                            selection.team
+                                ? () =>
+                                      openPreview(
+                                          row.original.championKey,
+                                          row.original.role,
+                                      )
+                                : undefined
+                        }
+                    />
+                )}
                 id="draft-table"
             />
-            <Dialog
-                open={showAnalysisPick()}
-                onOpenChange={(open) => {
-                    if (!open) setAnalysisPick(undefined);
-                }}
-            >
-                <ChampionDraftAnalysisDialog
-                    championKey={analysisPick()!.championKey}
-                    team={analysisPick()!.team}
-                    openChampionDraftAnalysisModal={(team, championKey) =>
-                        setAnalysisPick({ team, championKey, role: undefined })
-                    }
-                />
+            <Dialog open={showPreview()} onOpenChange={setShowPreview}>
+                <Show when={previewPick()} keyed>
+                    {(pick) => (
+                        <PreviewDraftAnalysisProvider pick={pick}>
+                            <PreviewDialogContent pick={pick} />
+                        </PreviewDraftAnalysisProvider>
+                    )}
+                </Show>
             </Dialog>
         </>
     );

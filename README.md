@@ -1,22 +1,22 @@
 # DraftGap Ultra
 
-This repo enhances the original DraftGap with extra controls and analysis features. This was made for personal use with no guarantee of accuracy.
+This repo enhances the original DraftGap with stronger statistics and extra analysis. This was made for personal use with no guarantee of accuracy.
 
-Some of the new features added to this fork:
+It is tuned for winning solo queue, where teammates and opponents are strangers. There are no scoring settings: suggestions use champion strength plus matchups and duos with the picks that are already known, and unknown players are treated as average.
 
-- Win-rate deltas make champion suggestions easier to scan.
-- Configurable champion win-rate influence lets you explore off-meta picks while still considering overall win rate.
-- Configurable role matchup and duo influence lets you choose which roles to counter or synergize with.
-- Configurable situational adjustment accounts for the drafts champions are usually picked in while using direct interactions for revealed picks.
-- Configurable blindability scoring rewards reliable matchups and synergies when picks are still unknown.
-- Configurable team composition scoring rewards picks that fill your team's needs and respond to revealed enemies.
-- Flex-pick uncertainty analysis considers every valid role assignment, weighted by its likelihood.
+What differs from the original:
+
+- Matchup and duo statistics are trusted according to how much each role pair really varies, measured from the data, instead of one fixed amount.
+- Off-role picks with tiny samples are pulled toward what rare picks usually win.
+- Flex picks are scored for every valid role assignment, weighted by its likelihood. This applies to pick and ban suggestions.
+- Win-rate deltas show how much each champion changes your odds, split into base, matchup and duo.
+- Rarely played picks stay hidden unless you search for them or favourite them, because their win rates mostly come from one-tricks.
+- The desktop app can download data for your own rank.
 - Desktop-only build analysis recommends up to three core builds and rune options from Lolalytics statistics for your selected champion.
-- Small usability improvements remember your hover setting and window size and position.
 
 ---
 
-DraftGap.com is a site and desktop application which helps you pick and draft your League of Legends team. It suggests champions based on the meta, their matchups with every opponent champion, every ally duo, and configurable composition fundamentals. Matchup, duo, damage, and scaling inputs come from statistics; frontline, engage, peel, crowd-control, waveclear, and sustained-damage capabilities use a small, reviewed champion profile.
+DraftGap.com is a site and desktop application which helps you pick and draft your League of Legends team. It suggests champions based on the meta, their matchups with every opponent champion, and every ally duo.
 
 If you ever wondered what champion to pick, which is the best champion you could have picked, or if the game was truly lost in draft, DraftGap is for you.
 

@@ -1,11 +1,9 @@
 import { JSXElement, createContext, createMemo, useContext } from "solid-js";
 import { analyzeDraftExtra } from "@draftgap/core/src/draft/extra-analysis";
 import { useDataset } from "./DatasetContext";
-import { useUser } from "./UserContext";
 import { useDraftAnalysis } from "./DraftAnalysisContext";
 
 export function createExtraDraftAnalysisContext() {
-    const { config } = useUser();
     const { allyTeamComp, opponentTeamComp } = useDraftAnalysis();
     const { dataset, dataset30Days } = useDataset();
 
@@ -16,7 +14,6 @@ export function createExtraDraftAnalysisContext() {
             dataset30Days()!,
             allyTeamComp(),
             opponentTeamComp(),
-            config,
         );
     });
 
@@ -27,7 +24,6 @@ export function createExtraDraftAnalysisContext() {
             dataset30Days()!,
             opponentTeamComp(),
             allyTeamComp(),
-            config,
         );
     });
 

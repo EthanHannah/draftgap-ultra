@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { Role } from "@draftgap/core/src/models/Role";
 import { LolChampSelectChampSelectSession } from "../types/Lcu";
 import { getLocalLockedPick, getLockedBuildPick } from "./locked-pick";
-import { linkByStatsSite } from "./sites";
+import { lolalyticsLink } from "./sites";
 
 function session(completed = true) {
     return {
@@ -94,21 +94,12 @@ describe("local lock-in", () => {
 });
 
 describe("Lolalytics links", () => {
-    test("selects the role and defaults to the site's current patch", () => {
-        expect(linkByStatsSite("lolalytics", "Ahri", Role.Middle)).toBe(
+    test("selects the role and normalizes Wukong's ID", () => {
+        expect(lolalyticsLink("Ahri", Role.Middle)).toBe(
             "https://lolalytics.com/lol/ahri/build/?lane=middle",
         );
-    });
-
-    test("selects the rolling 30 days and normalizes Wukong's ID", () => {
-        expect(
-            linkByStatsSite("lolalytics", "MonkeyKing", Role.Jungle, "30-days"),
-        ).toBe("https://lolalytics.com/lol/wukong/build/?lane=jungle&patch=30");
-    });
-
-    test("does not apply the Lolalytics range to other sites", () => {
-        expect(linkByStatsSite("u.gg", "Ahri", Role.Middle, "30-days")).toBe(
-            "https://u.gg/lol/champions/ahri/build/mid",
+        expect(lolalyticsLink("MonkeyKing", Role.Jungle)).toBe(
+            "https://lolalytics.com/lol/wukong/build/?lane=jungle",
         );
     });
 });

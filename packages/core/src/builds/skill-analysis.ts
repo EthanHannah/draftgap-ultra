@@ -1,4 +1,3 @@
-import { AnalyzeDraftConfig } from "../draft/analysis";
 import {
     PartialBuildDataset,
     FullBuildDataset,
@@ -15,7 +14,6 @@ export type SkillsAnalysisResult = {
 export function analyzeSkills(
     partialBuildDataset: PartialBuildDataset,
     fullBuildDataset: FullBuildDataset,
-    config: AnalyzeDraftConfig,
 ): SkillsAnalysisResult {
     const skills = {
         levels: [] as Record<Skill, EntityAnalysisResult>[],
@@ -28,7 +26,6 @@ export function analyzeSkills(
         skills.order[skill] = analyzeEntity(
             partialBuildDataset,
             fullBuildDataset,
-            config,
             getSkillOrderStats,
             skill,
         );
@@ -42,7 +39,6 @@ export function analyzeSkills(
             skills.levels[i][skill] = analyzeEntity(
                 partialBuildDataset,
                 fullBuildDataset,
-                config,
                 getSkillLevelStats,
                 {
                     level: i,

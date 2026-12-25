@@ -21,12 +21,7 @@ export function FAQDialog() {
                 <p class="font-body">
                     DraftGap analyzes a couple of statistics, the base winrates
                     of champions, the winrates of duo's within each team and
-                    every matchup between the two teams. It also has an optional
-                    composition adjustment for damage balance, frontline, fight
-                    planning through engage or peel, hard crowd control,
-                    waveclear, and sustained damage. A smaller component also
-                    responds to patterns among known enemy picks, such as
-                    multiple frontliners or engage threats. It calculates the
+                    every matchup between the two teams. It calculates the
                     winrate of each team comp after picking a possible champion,
                     and shows this in the table. The statistical method is based
                     on the work of{" "}
@@ -54,20 +49,12 @@ export function FAQDialog() {
                     Does DraftGap have any shortcomings?
                 </h2>
                 <p class="font-body">
-                    DraftGap is not perfect, and there are several things to
-                    keep in mind. Comp Δ covers a focused set of common team
-                    needs, but it does not understand broader identities such as
-                    poke, dive, or split push. Damage balance uses observed role
-                    data; frontline, engage, peel, hard crowd control,
-                    waveclear, and sustained damage use a reviewed champion
-                    profile and are therefore more subjective than the matchup
-                    and duo statistics. Enemy response is deliberately smaller
-                    to avoid double-counting individual matchup data.
-                    <br />
-                    Composition influence can be reduced or disabled in
-                    settings. No model can perfectly represent how a team will
-                    be played, so Comp Δ should be treated as an additional
-                    drafting signal rather than a guarantee.
+                    DraftGap only knows what champions win with on average. It
+                    does not know how well you play a champion, which can matter
+                    more than the difference between two suggestions. It also
+                    does not understand whole team identities such as poke,
+                    dive, or split push. Treat close suggestions as ties and
+                    pick the one you play best.
                 </p>
             </div>
 
@@ -89,30 +76,23 @@ export function FAQDialog() {
 
             <div>
                 <h2 class="text-2xl uppercase">
-                    Why can I not filter data based on rank?
+                    Can I use data from my own rank?
                 </h2>
                 <p class="font-body">
-                    Since we are using data from Lolalytics, adding more ranks
-                    to filter on will result in more than doubling the cost we
-                    are imposing on Lolalytics. We do not want to impose any
-                    more cost than we already are, thus we only support data for
-                    one rank. Besides this reason, allowing for filtering by
-                    higher ranks will also result in a lot more data sample size
-                    issues, resulting in less accurate predictions.
+                    Yes, in the desktop app. Open the settings to download data
+                    for a rank. Narrow ranks have fewer games, so their matchup
+                    and duo numbers are less reliable.
                 </p>
             </div>
 
             <div>
-                <h2 class="text-2xl uppercase" id="faq-risk-level">
-                    How does the risk level work?
+                <h2 class="text-2xl uppercase">
+                    Why can I not find a champion in the list?
                 </h2>
                 <p class="font-body">
-                    The risk level is a measure of how much to trust small
-                    sample sizes in the data. The higher the risk level, the
-                    more it will recommend duos/matchups that have a small
-                    sample size, and thus could be inaccurate. On the other
-                    hand, it will also recommend more niche duos/counters that
-                    are not seen often, but could be very strong.
+                    Rarely played picks are hidden, because their winrates
+                    mostly come from dedicated one-tricks. Search for the
+                    champion or add it to your favourites to see it anyway.
                 </p>
             </div>
 

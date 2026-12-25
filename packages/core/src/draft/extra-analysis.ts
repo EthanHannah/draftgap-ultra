@@ -2,18 +2,16 @@ import { defaultChampionRoleData } from "../models/dataset/ChampionRoleData";
 import { Dataset } from "../models/dataset/Dataset";
 import { Role } from "../models/Role";
 import { winrateToRating } from "../rating/ratings";
-import { priorGamesByRiskLevel } from "../risk/risk-level";
 import { addStats } from "../stats";
-import { AnalyzeDraftConfig } from "./analysis";
+import { PRIOR_GAMES } from "./prior";
 
 export function analyzeDraftExtra(
     dataset: Dataset,
     fullDataset: Dataset,
     team: Map<Role, string>,
     enemy: Map<Role, string>,
-    config: AnalyzeDraftConfig,
 ) {
-    const priorGames = priorGamesByRiskLevel[config.riskLevel];
+    const priorGames = PRIOR_GAMES;
 
     const ally = [...team.entries()];
     const teamChampions = ally.map(

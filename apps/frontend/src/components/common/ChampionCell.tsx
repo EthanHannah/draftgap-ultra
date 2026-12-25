@@ -9,8 +9,6 @@ interface Props {
     championKey: string;
     nameMaxLength?: number;
     hideName?: boolean;
-    subtitle?: string;
-    subtitleTitle?: string;
 }
 
 export default function ChampionCell(props: Props) {
@@ -30,14 +28,6 @@ export default function ChampionCell(props: Props) {
                             ? overflowEllipsis(name(), props.nameMaxLength)
                             : name()}
                     </span>
-                    <Show when={props.subtitle}>
-                        <span
-                            class="text-xs text-neutral-400 normal-case"
-                            title={props.subtitleTitle}
-                        >
-                            {props.subtitle}
-                        </span>
-                    </Show>
                 </div>
             </Show>
         </div>

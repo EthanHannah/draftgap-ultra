@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal } from "solid-js";
 import { ButtonGroup } from "../../common/ButtonGroup";
 import { DuoResultTable } from "./DuoResultTable";
 import { IndividualChampionsResultTable } from "./IndividualChampionsResultTable";
@@ -7,14 +7,12 @@ import { DraftSummaryCards } from "./SummaryCards";
 import { TotalChampionContributionTable } from "./TotalChampionContributionTable";
 import { tooltip } from "../../../directives/tooltip";
 import { Team } from "@draftgap/core/src/models/Team";
-import { useUser } from "../../../contexts/UserContext";
 import { useDraftAnalysis } from "../../../contexts/DraftAnalysisContext";
 import { ScalingChart } from "./ScalingChart";
 // eslint-disable-next-line
 tooltip;
 
 export default function AnalysisView() {
-    const { config } = useUser();
     const { setAnalysisPick } = useDraftAnalysis();
     const [showAllMatchups, setShowAllMatchups] = createSignal(false);
 
@@ -104,57 +102,48 @@ export default function AnalysisView() {
                 </div>
             </div>
 
-            <Show when={config.championWinrateInfluence > 0}>
-                <div
-                    class="flex-col flex sm:flex-row gap-4 mb-8"
-                    id="champions-result"
-                >
-                    <div class="sm:w-1/2">
-                        <h3
-                            class="text-3xl uppercase mb-1 ml-4"
-                            // @ts-ignore
-                            use:tooltip={{
-                                content: (
-                                    <>Base winrates of individual champions</>
-                                ),
-                            }}
-                        >
-                            Ally champions
-                        </h3>
-                        <IndividualChampionsResultTable
-                            team="ally"
-                            onClickChampion={(championKey) =>
-                                openChampionDraftAnalysisModal(
-                                    "ally",
-                                    championKey,
-                                )
-                            }
-                        />
-                    </div>
-                    <div class="sm:w-1/2">
-                        <h3
-                            class="text-3xl uppercase mb-1 ml-4"
-                            // @ts-ignore
-                            use:tooltip={{
-                                content: (
-                                    <>Base winrates of individual champions</>
-                                ),
-                            }}
-                        >
-                            Opponent champions
-                        </h3>
-                        <IndividualChampionsResultTable
-                            team="opponent"
-                            onClickChampion={(championKey) =>
-                                openChampionDraftAnalysisModal(
-                                    "opponent",
-                                    championKey,
-                                )
-                            }
-                        />
-                    </div>
+            <div
+                class="flex-col flex sm:flex-row gap-4 mb-8"
+                id="champions-result"
+            >
+                <div class="sm:w-1/2">
+                    <h3
+                        class="text-3xl uppercase mb-1 ml-4"
+                        // @ts-ignore
+                        use:tooltip={{
+                            content: <>Base winrates of individual champions</>,
+                        }}
+                    >
+                        Ally champions
+                    </h3>
+                    <IndividualChampionsResultTable
+                        team="ally"
+                        onClickChampion={(championKey) =>
+                            openChampionDraftAnalysisModal("ally", championKey)
+                        }
+                    />
                 </div>
-            </Show>
+                <div class="sm:w-1/2">
+                    <h3
+                        class="text-3xl uppercase mb-1 ml-4"
+                        // @ts-ignore
+                        use:tooltip={{
+                            content: <>Base winrates of individual champions</>,
+                        }}
+                    >
+                        Opponent champions
+                    </h3>
+                    <IndividualChampionsResultTable
+                        team="opponent"
+                        onClickChampion={(championKey) =>
+                            openChampionDraftAnalysisModal(
+                                "opponent",
+                                championKey,
+                            )
+                        }
+                    />
+                </div>
+            </div>
 
             <div
                 class="flex-col flex md:flex-row justify-between gap-2 md:items-end mb-2 items-end"

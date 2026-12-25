@@ -785,13 +785,7 @@ describe("desktop build orchestration", () => {
             ...sparse,
             matchups: [{ ...sparse, championKey: "238" }],
         };
-        const result = analyzeBuild(metadata, metadata, partial, full, {
-            riskLevel: "medium",
-            minGames: 0,
-            championWinrateInfluence: 100,
-            matchupInfluence: 100,
-            duoInfluence: 100,
-        });
+        const result = analyzeBuild(metadata, metadata, partial, full);
         const check = (value: unknown) => {
             if (typeof value === "number")
                 expect(Number.isFinite(value)).toBe(true);

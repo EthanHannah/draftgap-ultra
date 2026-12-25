@@ -19,7 +19,6 @@ import ChampionCell from "../../common/ChampionCell";
 import { RatingText } from "../../common/RatingText";
 import { RoleCell } from "../../common/RoleCell";
 import { Table } from "../../common/Table";
-import { useUser } from "../../../contexts/UserContext";
 import { useDraftAnalysis } from "../../../contexts/DraftAnalysisContext";
 import { useDataset } from "../../../contexts/DatasetContext";
 
@@ -39,7 +38,6 @@ type ChampionContribution = {
 
 export const TotalChampionContributionTable: Component<Props> = (_props) => {
     const [props, other] = splitProps(_props, ["team", "onClickChampion"]);
-    const { config } = useUser();
     const { dataset } = useDataset();
     const {
         allyTeamComp,
@@ -237,11 +235,6 @@ export const TotalChampionContributionTable: Component<Props> = (_props) => {
         state: {
             get sorting() {
                 return sorting();
-            },
-            get columnVisibility() {
-                return {
-                    base: config.championWinrateInfluence > 0,
-                };
             },
         },
         onSortingChange: setSorting,

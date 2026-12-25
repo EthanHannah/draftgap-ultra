@@ -18,7 +18,7 @@ import { useDraft } from "../../contexts/DraftContext";
 import { useDraftAnalysis } from "../../contexts/DraftAnalysisContext";
 import { useUser } from "../../contexts/UserContext";
 import { getLocalLockedPick } from "../../utils/locked-pick";
-import { linkByStatsSite } from "../../utils/sites";
+import { lolalyticsLink } from "../../utils/sites";
 import { Button } from "../common/Button";
 import { ButtonGroup } from "../common/ButtonGroup";
 import { useMedia } from "../../hooks/useMedia";
@@ -100,12 +100,7 @@ export function LolalyticsView(props: Props) {
         const selectedRole = role();
         const selectedChampion = champion();
         if (!selectedChampion || selectedRole === undefined) return undefined;
-        return linkByStatsSite(
-            "lolalytics",
-            selectedChampion.id,
-            selectedRole,
-            config.lolalyticsTimeRange,
-        );
+        return lolalyticsLink(selectedChampion.id, selectedRole);
     });
 
     const syncBrowser = () => {
@@ -242,11 +237,7 @@ export function LolalyticsView(props: Props) {
                         aria-label="Champion role"
                     />
                 </div>
-                <span class="text-sm text-neutral-400">
-                    {config.lolalyticsTimeRange === "30-days"
-                        ? "Last 30 days"
-                        : "Current patch"}
-                </span>
+                <span class="text-sm text-neutral-400">Current patch</span>
                 <Show when={url()}>
                     {(href) => (
                         <Button

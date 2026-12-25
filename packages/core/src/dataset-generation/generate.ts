@@ -6,7 +6,6 @@ import {
 import type { ItemData } from "../models/dataset/ItemData";
 import type { RuneData, RunePathData } from "../models/dataset/RuneData";
 import type { SummonerSpellData } from "../models/dataset/SummonerSpellData";
-import { getMissingCompositionProfileIds } from "../composition/profiles";
 import {
     DatasetGenerationCancelled,
     type DatasetFetch,
@@ -203,15 +202,6 @@ async function getRiotData(fetch: DatasetFetch, currentVersion: string) {
             },
         },
     })) as RiotChampion[];
-    const missingCompositionProfiles = getMissingCompositionProfileIds(
-        champions.map((champion) => champion.id),
-    );
-    if (missingCompositionProfiles.length > 0) {
-        console.warn(
-            "Missing composition profiles:",
-            missingCompositionProfiles.join(", "),
-        );
-    }
 
     return { champions, runes, items, summonerSpells } satisfies RiotData;
 }

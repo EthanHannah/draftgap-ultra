@@ -1,4 +1,3 @@
-import { AnalyzeDraftConfig } from "../draft/analysis";
 import {
     FullBuildDataset,
     PartialBuildDataset,
@@ -27,16 +26,14 @@ export function analyzeBuild(
     fullDataset: Dataset,
     partialBuildDataset: PartialBuildDataset,
     fullBuildDatset: FullBuildDataset,
-    config: AnalyzeDraftConfig,
 ) {
     return {
-        runes: analyzeRunes(partialBuildDataset, fullBuildDatset, config),
-        items: analyzeItems(partialBuildDataset, fullBuildDatset, config),
+        runes: analyzeRunes(partialBuildDataset, fullBuildDatset),
+        items: analyzeItems(partialBuildDataset, fullBuildDatset),
         summonerSpells: analyzeSummonerSpells(
             partialBuildDataset,
             fullBuildDatset,
-            config,
         ),
-        skills: analyzeSkills(partialBuildDataset, fullBuildDatset, config),
+        skills: analyzeSkills(partialBuildDataset, fullBuildDatset),
     };
 }

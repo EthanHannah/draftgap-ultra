@@ -7,7 +7,7 @@ import {
     heart,
     questionMarkCircle,
 } from "solid-heroicons/solid-mini";
-import { Component } from "solid-js";
+import { Component, Show } from "solid-js";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -22,7 +22,8 @@ import { cn } from "../utils/style";
 import { buttonVariants } from "./common/Button";
 
 type Props = {
-    setShowSettings: (show: boolean) => void;
+    /** Omitted when there is nothing to choose, as on the web. */
+    setShowSettings?: (show: boolean) => void;
     setShowFAQ: (show: boolean) => void;
 };
 
@@ -43,12 +44,16 @@ export const OptionsDropdownMenu: Component<Props> = (props) => {
                 <DropdownMenuLabel>Draftgap</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
-                    <DropdownMenuItem
-                        onSelect={() => props.setShowSettings(true)}
-                    >
-                        <DropdownMenuIcon path={cog_6Tooth} />
-                        <span>Settings</span>
-                    </DropdownMenuItem>
+                    <Show when={props.setShowSettings}>
+                        {(setShowSettings) => (
+                            <DropdownMenuItem
+                                onSelect={() => setShowSettings()(true)}
+                            >
+                                <DropdownMenuIcon path={cog_6Tooth} />
+                                <span>Rank data</span>
+                            </DropdownMenuItem>
+                        )}
+                    </Show>
                     <DropdownMenuItem onSelect={() => props.setShowFAQ(true)}>
                         <DropdownMenuIcon path={questionMarkCircle} />
                         <span>FAQ</span>

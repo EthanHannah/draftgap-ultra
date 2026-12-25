@@ -5,9 +5,11 @@ import {
     createEffect,
     createMemo,
     createResource,
+    createSignal,
     useContext,
 } from "solid-js";
 import { createStore } from "solid-js/store";
+import { createQuery } from "@tanstack/solid-query";
 import {
     DATASET_VERSION,
     Dataset,
@@ -29,17 +31,40 @@ import { useMedia } from "../hooks/useMedia";
 import { useUser } from "./UserContext";
 
 const fetchCloudDataset = async (name: LocalDatasetFile) => {
-    try {
-        const response = await fetch(
-            `https://bucket.draftgap.com/datasets/v${DATASET_VERSION}/${name}.json`,
-        );
-        const json = await response.json();
-        return json as Dataset;
-    } catch (err) {
-        console.error(err);
-        return undefined;
+    const response = await fetch(
+        `https://bucket.draftgap.com/datasets/v${DATASET_VERSION}/${name}.json`,
+    );
+    if (!response.ok) {
+        throw new Error(`Failed to fetch dataset ${name}: ${response.status}`);
     }
+    return (await response.json()) as Dataset;
 };
+
+// Solid Query keeps query results in a Solid store, which deep-walks plain
+// objects with `unwrap` on every update. For the 30-days dataset that takes
+// ~600ms, so wrap the dataset in a class instance, which the store skips.
+class DatasetRef {
+    constructor(readonly value: Dataset) {}
+}
+
+// Module-level so the reference is stable and Solid Query memoizes the result.
+const selectDatasetRef = (dataset: Dataset) => new DatasetRef(dataset);
+
+function createCloudDatasetQuery(
+    name: LocalDatasetFile,
+    enabled: () => boolean,
+) {
+    return createQuery(() => ({
+        queryKey: ["dataset", DATASET_VERSION, name],
+        queryFn: () => fetchCloudDataset(name),
+        select: selectDatasetRef,
+        enabled: enabled(),
+        // Persisted to IndexedDB (see index.tsx): the cached dataset is shown
+        // immediately and revalidated in the background on every app load.
+        gcTime: Infinity,
+        refetchOnWindowFocus: false,
+    }));
+}
 
 export type DatasetSource =
     | { type: "cloud" }
@@ -78,9 +103,16 @@ function createDatasetContext() {
         },
     );
 
+    // A local dataset that cannot be read falls back to the cloud dataset.
+    const [unreadableMeta, setUnreadableMeta] =
+        createSignal<LocalDatasetMeta>();
+
     const findLocalDataset = (tier: LolalyticsTier | null) =>
         localDatasets()?.find(
-            (meta) => meta.tier === tier && isCompatibleLocalDataset(meta),
+            (meta) =>
+                meta.tier === tier &&
+                meta !== unreadableMeta() &&
+                isCompatibleLocalDataset(meta),
         );
 
     // undefined while we cannot tell yet, so the large cloud dataset is not
@@ -100,26 +132,42 @@ function createDatasetContext() {
             : next;
     }, undefined);
 
-    const loadDataset = async (
-        selectedSource: DatasetSource,
+    const localMeta = () => {
+        const current = source();
+        return current?.type === "local" ? current.meta : undefined;
+    };
+    const loadLocalDataset = async (
+        meta: LocalDatasetMeta,
         file: LocalDatasetFile,
     ) => {
-        if (selectedSource.type === "local") {
-            try {
-                return await readLocalDataset(selectedSource.meta.tier, file);
-            } catch (err) {
-                console.error("Could not read local dataset", err);
-            }
+        try {
+            return await readLocalDataset(meta.tier, file);
+        } catch (err) {
+            console.error("Could not read local dataset", err);
+            setUnreadableMeta(meta);
+            return undefined;
         }
-        return fetchCloudDataset(file);
     };
+    const [localDataset] = createResource(localMeta, (meta) =>
+        loadLocalDataset(meta, "current-patch"),
+    );
+    const [localDataset30Days] = createResource(localMeta, (meta) =>
+        loadLocalDataset(meta, "30-days"),
+    );
 
-    const [dataset] = createResource(source, (selectedSource) =>
-        loadDataset(selectedSource, "current-patch"),
-    );
-    const [dataset30Days] = createResource(source, (selectedSource) =>
-        loadDataset(selectedSource, "30-days"),
-    );
+    const usesCloud = () => source()?.type === "cloud";
+    const cloudQuery = createCloudDatasetQuery("current-patch", usesCloud);
+    const cloudQuery30Days = createCloudDatasetQuery("30-days", usesCloud);
+
+    const dataset = () =>
+        usesCloud() ? cloudQuery.data?.value : localDataset();
+    const dataset30Days = () =>
+        usesCloud() ? cloudQuery30Days.data?.value : localDataset30Days();
+
+    const isError = () =>
+        usesCloud() &&
+        ((cloudQuery.isError && !cloudQuery.data) ||
+            (cloudQuery30Days.isError && !cloudQuery30Days.data));
 
     const isLoaded = () =>
         dataset() !== undefined && dataset30Days() !== undefined;
@@ -179,9 +227,7 @@ function createDatasetContext() {
 
     createEffect(() => {
         (window as any).DRAFTGAP_DEBUG = (window as any).DRAFTGAP_DEBUG || {};
-        // eslint-disable-next-line solid/reactivity
         (window as any).DRAFTGAP_DEBUG.dataset = dataset;
-        // eslint-disable-next-line solid/reactivity
         (window as any).DRAFTGAP_DEBUG.dataset30Days = dataset30Days;
     });
 
@@ -189,6 +235,7 @@ function createDatasetContext() {
         dataset,
         dataset30Days,
         isLoaded,
+        isError,
         source,
         localDatasets,
         download,

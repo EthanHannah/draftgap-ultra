@@ -7,102 +7,27 @@ import {
 } from "solid-js";
 import { createStore } from "solid-js/store";
 import { Role } from "@draftgap/core/src/models/Role";
-import {
-    DraftGapConfig,
-    DEFAULT_RECOMMENDATION_MIN_GAMES,
-} from "@draftgap/core/src/models/user/Config";
+import { DraftGapConfig } from "@draftgap/core/src/models/user/Config";
 
 type FavouritePick = `${string}:${Role}`;
 
 const DEFAULT_CONFIG: DraftGapConfig = {
-    // DRAFT CONFIG
-    championWinrateInfluence: 100,
-    matchupInfluence: 100,
-    duoInfluence: 100,
-    riskLevel: "low",
-    minGames: DEFAULT_RECOMMENDATION_MIN_GAMES,
-    analyzeHovers: false,
-
-    // UI
-    showFavouritesAtTop: false,
-    banPlacement: "bottom",
-    unownedPlacement: "bottom",
-    contextInfluence: 100,
-    blindabilityWeight: 50,
-    enemySafetyPriority: 75,
-    compositionInfluence: 50,
-    showAdvancedWinrates: false,
-    hideLimitedEvidencePicks: false,
     language: "en_US",
-
-    // DATA
     localDatasetTier: null,
-
-    // MISC
-    defaultStatsSite: "lolalytics",
-    lolalyticsTimeRange: "current-patch",
-    enableBetaFeatures: false,
-
-    // LOL CLIENT
-    disableLeagueClientIntegration: false,
 };
 
 const FAVOURITE_PICKS_KEY = "draftgap-favourite-picks";
 const CONFIG_KEY = "draftgap-config";
 
 function createConfig() {
-    const storedConfig = JSON.parse(
+    const stored = JSON.parse(
         localStorage.getItem(CONFIG_KEY) || "{}",
-    ) as Partial<DraftGapConfig> & {
-        ignoreChampionWinrates?: boolean;
-        synergyBlindabilityWeight?: number;
-        matchupBlindabilityWeight?: number;
-        interactionMinGames?: number;
-        matchupRoleWeights?: unknown;
-        duoRoleWeights?: unknown;
-    };
-    // Interaction eligibility is fixed in the scoring model, not a preference.
-    delete storedConfig.interactionMinGames;
-    // Retired sliders must not override the fixed role-pair defaults.
-    delete storedConfig.matchupRoleWeights;
-    delete storedConfig.duoRoleWeights;
-    const {
-        ignoreChampionWinrates,
-        synergyBlindabilityWeight,
-        matchupBlindabilityWeight,
-        ...partialInitialConfig
-    } = storedConfig;
-    const championWinrateInfluence =
-        partialInitialConfig.championWinrateInfluence ??
-        (ignoreChampionWinrates ? 0 : 100);
-    const legacyBlindabilityWeights = [
-        synergyBlindabilityWeight,
-        matchupBlindabilityWeight,
-    ].filter((weight): weight is number => weight !== undefined);
-    const blindabilityWeight =
-        partialInitialConfig.blindabilityWeight ??
-        (legacyBlindabilityWeights.length > 0
-            ? legacyBlindabilityWeights.reduce(
-                  (total, weight) => total + weight,
-                  0,
-              ) / legacyBlindabilityWeights.length
-            : DEFAULT_CONFIG.blindabilityWeight);
-    const legacyBlindabilityWeightTotal =
-        (synergyBlindabilityWeight ?? 0) + (matchupBlindabilityWeight ?? 0);
-    const enemySafetyPriority =
-        partialInitialConfig.enemySafetyPriority ??
-        (legacyBlindabilityWeightTotal > 0
-            ? ((matchupBlindabilityWeight ?? 0) /
-                  legacyBlindabilityWeightTotal) *
-              100
-            : DEFAULT_CONFIG.enemySafetyPriority);
-
+    ) as Partial<DraftGapConfig>;
+    // Pick known fields only, so settings from older versions are dropped.
     const [config, setConfig] = createStore<DraftGapConfig>({
-        ...DEFAULT_CONFIG,
-        ...partialInitialConfig,
-        championWinrateInfluence,
-        blindabilityWeight,
-        enemySafetyPriority,
+        language: stored.language ?? DEFAULT_CONFIG.language,
+        localDatasetTier:
+            stored.localDatasetTier ?? DEFAULT_CONFIG.localDatasetTier,
     });
     createEffect(() => {
         localStorage.setItem(CONFIG_KEY, JSON.stringify(config));

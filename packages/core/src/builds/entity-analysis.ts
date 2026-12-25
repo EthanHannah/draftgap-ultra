@@ -1,4 +1,3 @@
-import { AnalyzeDraftConfig } from "../draft/analysis";
 import { Role } from "../models/Role";
 import {
     PartialBuildDataset,
@@ -6,7 +5,7 @@ import {
     BuildMatchupData,
 } from "../models/build/BuildDataset";
 import { ratingToWinrate, winrateToRating } from "../rating/ratings";
-import { buildPriorGamesByRiskLevel } from "../risk/risk-level";
+import { PRIOR_GAMES } from "../draft/prior";
 import { addStats } from "../stats";
 
 export type EntityAnalysisResult = {
@@ -51,21 +50,18 @@ function getWinrate(stats: EntityStats | undefined, fallback: number) {
 export function analyzeEntity<T>(
     partialBuildDataset: PartialBuildDataset,
     fullBuildDataset: FullBuildDataset,
-    config: AnalyzeDraftConfig,
     getStats: EntityStatsGetter<T>,
     entity: T,
 ) {
     const baseResult = analyzeBaseEntity(
         partialBuildDataset,
         fullBuildDataset,
-        config,
         getStats,
         entity,
     );
     const matchupResult = analyzeEntityMatchups(
         partialBuildDataset,
         fullBuildDataset,
-        config,
         getStats,
         entity,
     );
@@ -82,11 +78,10 @@ export function analyzeEntity<T>(
 export function analyzeBaseEntity<T>(
     partialBuildDataset: PartialBuildDataset,
     fullBuildDataset: FullBuildDataset,
-    config: AnalyzeDraftConfig,
     getStats: EntityStatsGetter<T>,
     entity: T,
 ) {
-    const priorGames = buildPriorGamesByRiskLevel[config.riskLevel];
+    const priorGames = PRIOR_GAMES;
 
     const championWinrate = getWinrate(partialBuildDataset, 0.5);
 
@@ -117,7 +112,6 @@ export function analyzeBaseEntity<T>(
 export function analyzeEntityMatchups<T>(
     partialBuildDataset: PartialBuildDataset,
     fullBuildDataset: FullBuildDataset,
-    config: AnalyzeDraftConfig,
     getStats: EntityStatsGetter<T>,
     entity: T,
 ) {
@@ -125,7 +119,6 @@ export function analyzeEntityMatchups<T>(
         analyzeEntityMatchup(
             partialBuildDataset,
             fullBuildDataset,
-            config,
             getStats,
             entity,
             m,
@@ -146,12 +139,11 @@ export function analyzeEntityMatchups<T>(
 export function analyzeEntityMatchup<T>(
     _partialBuildDataset: PartialBuildDataset,
     fullBuildDataset: FullBuildDataset,
-    config: AnalyzeDraftConfig,
     getStats: EntityStatsGetter<T>,
     entity: T,
     matchup: BuildMatchupData,
 ) {
-    const priorGames = buildPriorGamesByRiskLevel[config.riskLevel];
+    const priorGames = PRIOR_GAMES;
 
     // Calculate entity rating
     const championWinrate = getWinrate(fullBuildDataset, 0.5);

@@ -1,4 +1,3 @@
-import { AnalyzeDraftConfig } from "../draft/analysis";
 import {
     PartialBuildDataset,
     FullBuildDataset,
@@ -10,7 +9,6 @@ export type SummonerSpellsAnalysisResult = Record<string, EntityAnalysisResult>;
 export function analyzeSummonerSpells(
     partialBuildDataset: PartialBuildDataset,
     fullBuildDataset: FullBuildDataset,
-    config: AnalyzeDraftConfig,
 ): SummonerSpellsAnalysisResult {
     const summonerSpells = {} as Record<string, EntityAnalysisResult>;
 
@@ -18,7 +16,6 @@ export function analyzeSummonerSpells(
         summonerSpells[spellSetId] = analyzeEntity(
             partialBuildDataset,
             fullBuildDataset,
-            config,
             getSummonerSpellStats,
             spellSetId,
         );

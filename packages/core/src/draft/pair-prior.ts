@@ -1,6 +1,5 @@
 import { Dataset } from "../models/dataset/Dataset";
 import { Role } from "../models/Role";
-import { priorGamesByRiskLevel } from "../risk/risk-level";
 
 export type PairFamily = "matchup" | "synergy";
 type EffectRow = { wins: number; games: number };
@@ -16,17 +15,17 @@ type EffectFn = (
 // spread; rare off-role picks have unreliable baselines.
 const MIN_ROLE_GAMES = 5000;
 // Minimum evidence before the measured spread replaces the fixed prior.
-// Small or synthetic datasets keep the risk level's pseudo-games unchanged.
+// Small or synthetic datasets keep the fixed pseudo-games.
 const MIN_PAIRS = 20;
 const MIN_PAIR_GAMES = 200_000;
-// Bounds on the fitted pseudo-games at Medium risk, so one unusual role pair
+// Bounds on the fitted pseudo-games, so one unusual role pair
 // can neither trust a few hundred games outright nor ignore large samples.
 const MIN_FITTED_PRIOR = 250;
 const MAX_FITTED_PRIOR = 100_000;
 
 const cache = new WeakMap<Dataset, Map<string, number | null>>();
 
-// Returns pseudo-games at Medium risk for one role pair: the sample size at
+// Returns pseudo-games for one role pair: the sample size at
 // which sampling noise (0.25 / games) equals the measured spread of true
 // effects. This is the normal-normal shrinkage weight, so strong lane
 // matchups keep most of their effect while weak cross-role pairs and duos
@@ -83,9 +82,8 @@ function getFittedPriorGames(
     return fitted;
 }
 
-// Converts the risk level's pseudo-games into pseudo-games for this role
-// pair. The risk level keeps its meaning as a multiplier on caution relative
-// to Medium, the same convention blind scoring uses.
+// Pseudo-games for this role pair: fitted when the dataset supports it, the
+// fixed prior otherwise. A prior of zero asks for the raw, unshrunk effect.
 export function getPairPriorGames(
     dataset: Dataset,
     family: PairFamily,
@@ -95,13 +93,8 @@ export function getPairPriorGames(
     getEffect: EffectFn,
 ) {
     if (!(priorGames > 0)) return priorGames;
-    const fitted = getFittedPriorGames(
-        dataset,
-        family,
-        roleA,
-        roleB,
-        getEffect,
+    return (
+        getFittedPriorGames(dataset, family, roleA, roleB, getEffect) ??
+        priorGames
     );
-    if (fitted === null) return priorGames;
-    return fitted * (priorGames / priorGamesByRiskLevel.medium);
 }

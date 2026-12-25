@@ -31,13 +31,13 @@ function setup() {
         interactions: {},
         team: [[new Map(), 1]],
         enemy: [[new Map(), 1]],
-        config: {},
-        bans: [],
     } as unknown as SuggestionInput;
     const reply = (id: number) =>
-        worker.onmessage?.(new MessageEvent<SuggestionResponse>("message", {
-            data: { id, suggestions: [] },
-        }));
+        worker.onmessage?.(
+            new MessageEvent<SuggestionResponse>("message", {
+                data: { id, suggestions: [] },
+            }),
+        );
     return {
         worker,
         client,
@@ -53,13 +53,13 @@ describe("background draft recommendations", () => {
     test("coalesces rapid updates and never publishes stale results", () => {
         const { client, input, sent, received, reply } = setup();
         client.request(input);
-        client.request({ ...input, bans: ["old"] });
-        client.request({ ...input, bans: ["latest"] });
+        client.request({ ...input, team: [[new Map([[0, "old"]]), 1]] });
+        client.request({ ...input, team: [[new Map([[0, "latest"]]), 1]] });
         expect(sent).toHaveLength(1);
         reply(1);
         expect(received).toHaveLength(0);
         expect(sent).toHaveLength(2);
-        expect(sent[1].bans).toEqual(["latest"]);
+        expect(sent[1].team[0][0].get(0)).toBe("latest");
         reply(3);
         expect(received.map((r) => r.id)).toEqual([3]);
     });

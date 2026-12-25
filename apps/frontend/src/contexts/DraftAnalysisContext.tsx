@@ -6,11 +6,11 @@ import {
     createSignal,
     useContext,
 } from "solid-js";
-import { useDraft } from "./DraftContext";
-import { useUser } from "./UserContext";
+import { TeamPick, useDraft } from "./DraftContext";
 import { getTeamDamageDistribution } from "@draftgap/core/src/damage-distribution/damage-distribution";
 import { analyzeDraftWithRoleUncertainty } from "@draftgap/core/src/draft/analysis";
 import { Team } from "@draftgap/core/src/models/Team";
+import { Role } from "@draftgap/core/src/models/Role";
 import { PickData } from "@draftgap/core/src/models/dataset/PickData";
 import predictRoles, {
     getTeamComps,
@@ -18,34 +18,30 @@ import predictRoles, {
 import { useDataset } from "./DatasetContext";
 import { useDraftFilters } from "./DraftFiltersContext";
 
-export function createDraftAnalysisContext() {
-    const { config, setConfig } = useUser();
-    const { allyTeam, opponentTeam, selection } = useDraft();
+type DraftAnalysisOptions = {
+    allyTeam?: () => TeamPick[];
+    opponentTeam?: () => TeamPick[];
+    isPreview?: boolean;
+};
+
+export function createDraftAnalysisContext(options: DraftAnalysisOptions = {}) {
+    const draft = useDraft();
+    const { selection } = draft;
+    const allyTeam = () => options.allyTeam?.() ?? draft.allyTeam;
+    const opponentTeam = () => options.opponentTeam?.() ?? draft.opponentTeam;
     const { roleFilter, setRoleFilter } = useDraftFilters();
     const { isLoaded, dataset, dataset30Days } = useDataset();
 
-    const analyzeHovers = () => config.analyzeHovers;
-    const setAnalyzeHovers = (
-        value: boolean | ((previous: boolean) => boolean),
-    ) => {
-        setConfig(
-            "analyzeHovers",
-            typeof value === "function" ? value(config.analyzeHovers) : value,
-        );
-    };
-
-    function getTeamCompsForTeam(team: Team) {
+    function getTeamCompsForTeam(team: Team, excludeIndex?: number) {
         if (!isLoaded()) return [];
 
-        const picks = team === "ally" ? allyTeam : opponentTeam;
+        const picks = team === "ally" ? allyTeam() : opponentTeam();
 
         const championData = picks
-            .filter(
-                (pick) =>
-                    pick.championKey || (pick.hoverKey && analyzeHovers()),
-            )
+            .filter((_, i) => i !== excludeIndex)
+            .filter((pick) => pick.championKey !== undefined)
             .map((pick) => ({
-                ...dataset()!.championData[pick.championKey || pick.hoverKey!],
+                ...dataset()!.championData[pick.championKey!],
                 role: pick.role,
             }));
         return getTeamComps(championData);
@@ -64,23 +60,39 @@ export function createDraftAnalysisContext() {
             (new Map() as ReturnType<typeof opponentTeamComps>[number][0]),
     );
 
+    /**
+     * Index of the selected pick slot of `team` when it already holds a
+     * champion, meaning that champion is being replaced.
+     */
+    const replacedIndex = (team: Team) => {
+        if (options.isPreview) return undefined;
+        if (selection.type !== "pick" || selection.team !== team) {
+            return undefined;
+        }
+        const picks = team === "ally" ? allyTeam() : opponentTeam();
+        return picks[selection.index]?.championKey !== undefined
+            ? selection.index
+            : undefined;
+    };
+
+    /** Team comps without the champion that is currently being replaced. */
+    function getSuggestionTeamComps(team: Team) {
+        const excludeIndex = replacedIndex(team);
+        if (excludeIndex !== undefined) {
+            return getTeamCompsForTeam(team, excludeIndex);
+        }
+        return team === "ally" ? allyTeamComps() : opponentTeamComps();
+    }
+
+    const allySuggestionTeamComps = createMemo(() =>
+        getSuggestionTeamComps("ally"),
+    );
+    const opponentSuggestionTeamComps = createMemo(() =>
+        getSuggestionTeamComps("opponent"),
+    );
+
     const allyRoles = createMemo(() => predictRoles(allyTeamComps()));
     const opponentRoles = createMemo(() => predictRoles(opponentTeamComps()));
-
-    const draftAnalysisConfig = () => ({
-        championWinrateInfluence: config.championWinrateInfluence,
-        matchupInfluence: config.matchupInfluence,
-        duoInfluence: config.duoInfluence,
-        riskLevel: config.riskLevel,
-        minGames: config.minGames,
-    });
-    const suggestionConfig = () => ({
-        ...draftAnalysisConfig(),
-        contextInfluence: config.contextInfluence,
-        blindabilityWeight: config.blindabilityWeight,
-        enemySafetyPriority: config.enemySafetyPriority,
-        compositionInfluence: config.compositionInfluence,
-    });
 
     const allyDraftAnalysis = createMemo(() => {
         if (!isLoaded()) return undefined;
@@ -89,7 +101,6 @@ export function createDraftAnalysisContext() {
             dataset30Days()!,
             allyTeamComps(),
             opponentTeamComps(),
-            draftAnalysisConfig(),
         );
     });
     const opponentDraftAnalysis = createMemo(() => {
@@ -99,7 +110,20 @@ export function createDraftAnalysisContext() {
             dataset30Days()!,
             opponentTeamComps(),
             allyTeamComps(),
-            draftAnalysisConfig(),
+        );
+    });
+
+    /** The selected team's draft before the suggested pick is added. */
+    const suggestionBaseline = createMemo(() => {
+        if (!isLoaded()) return undefined;
+        const isOpponent = selection.team === "opponent";
+        const ally = allySuggestionTeamComps();
+        const opponent = opponentSuggestionTeamComps();
+        return analyzeDraftWithRoleUncertainty(
+            dataset()!,
+            dataset30Days()!,
+            isOpponent ? opponent : ally,
+            isOpponent ? ally : opponent,
         );
     });
 
@@ -118,16 +142,14 @@ export function createDraftAnalysisContext() {
     function getTeamData(team: Team): Map<string, PickData> {
         if (!isLoaded()) return new Map();
 
-        const picks = team === "ally" ? allyTeam : opponentTeam;
+        const picks = team === "ally" ? allyTeam() : opponentTeam();
         const roles = team === "ally" ? allyRoles() : opponentRoles();
 
         const teamData = new Map<string, PickData>();
 
         for (const pick of picks) {
-            if (!pick.championKey && (!pick.hoverKey || !analyzeHovers()))
-                continue;
-
-            const key = pick.championKey ?? pick.hoverKey!;
+            const key = pick.championKey;
+            if (!key) continue;
 
             const championData = dataset()!.championData[key];
             const probabilityByRole = roles.get(key)!;
@@ -145,7 +167,7 @@ export function createDraftAnalysisContext() {
 
     const getLockedRoles = (team: Team) => {
         if (!selection.team) return new Set();
-        const teamDraft = team === "ally" ? allyTeam : opponentTeam;
+        const teamDraft = team === "ally" ? allyTeam() : opponentTeam();
 
         return new Set(teamDraft.map((p) => p.role));
     };
@@ -154,17 +176,26 @@ export function createDraftAnalysisContext() {
 
         const teamComp =
             team === "ally"
-                ? allyTeamComps().at(0)?.[0]
-                : opponentTeamComps().at(0)?.[0];
-        if (!teamComp) return new Set();
+                ? allySuggestionTeamComps()
+                : opponentSuggestionTeamComps();
 
-        return new Set(teamComp.keys());
+        return new Set(teamComp.at(0)?.[0].keys());
+    };
+
+    const roleFilterTeam = (): Team | undefined => {
+        if (!selection.team) return undefined;
+        if (selection.type === "ban") {
+            return selection.team === "ally" ? "opponent" : "ally";
+        }
+        return selection.team;
     };
 
     createEffect(() => {
-        if (!selection.team) return;
+        if (options.isPreview) return;
+        const team = roleFilterTeam();
+        if (!team) return;
 
-        const filledRoles = getFilledRoles(selection.team!);
+        const filledRoles = getFilledRoles(team);
         if (roleFilter() !== undefined && filledRoles.has(roleFilter())) {
             setRoleFilter(undefined);
         }
@@ -198,17 +229,17 @@ export function createDraftAnalysisContext() {
         opponentTeamComps,
         allyTeamComp,
         opponentTeamComp,
+        allySuggestionTeamComps,
+        opponentSuggestionTeamComps,
+        suggestionBaseline,
         allyRoles,
         opponentRoles,
         getLockedRoles,
         getFilledRoles,
-        draftAnalysisConfig,
-        suggestionConfig,
+        roleFilterTeam,
         analysisPick,
         showAnalysisPick,
         setAnalysisPick,
-        analyzeHovers,
-        setAnalyzeHovers,
     };
 }
 
@@ -218,6 +249,49 @@ export const DraftAnalysisContext =
 export function DraftAnalysisProvider(props: { children: JSXElement }) {
     return (
         <DraftAnalysisContext.Provider value={createDraftAnalysisContext()}>
+            {props.children}
+        </DraftAnalysisContext.Provider>
+    );
+}
+
+export type PreviewPick = {
+    team: Team;
+    index: number;
+    championKey: string;
+    role: Role | undefined;
+};
+
+/**
+ * Provides a draft analysis of the current draft with `pick` placed in its slot,
+ * without modifying the actual draft.
+ */
+export function PreviewDraftAnalysisProvider(props: {
+    pick: PreviewPick;
+    children: JSXElement;
+}) {
+    const { allyTeam, opponentTeam } = useDraft();
+
+    const withPreview = (team: Team, picks: TeamPick[]) =>
+        team !== props.pick.team
+            ? picks
+            : picks.map((p, i) =>
+                  i === props.pick.index
+                      ? {
+                            championKey: props.pick.championKey,
+                            role: props.pick.role,
+                            hover: false,
+                        }
+                      : p,
+              );
+
+    const ctx = createDraftAnalysisContext({
+        allyTeam: () => withPreview("ally", allyTeam),
+        opponentTeam: () => withPreview("opponent", opponentTeam),
+        isPreview: true,
+    });
+
+    return (
+        <DraftAnalysisContext.Provider value={ctx}>
             {props.children}
         </DraftAnalysisContext.Provider>
     );

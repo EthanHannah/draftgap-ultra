@@ -1,4 +1,3 @@
-import { AnalyzeDraftConfig } from "../draft/analysis";
 import {
     PartialBuildDataset,
     FullBuildDataset,
@@ -17,7 +16,6 @@ type ItemType = number | "boots" | "startingSets" | "sets";
 export function analyzeItems(
     partialBuildDataset: PartialBuildDataset,
     fullBuildDatset: FullBuildDataset,
-    config: AnalyzeDraftConfig,
 ): ItemsAnalysisResult {
     return {
         boots: Object.keys(partialBuildDataset.items.boots).reduce(
@@ -25,7 +23,6 @@ export function analyzeItems(
                 acc[itemId] = analyzeEntity(
                     partialBuildDataset,
                     fullBuildDatset,
-                    config,
                     getItemStats,
                     {
                         type: "boots",
@@ -42,7 +39,6 @@ export function analyzeItems(
                     acc[itemId] = analyzeEntity(
                         partialBuildDataset,
                         fullBuildDatset,
-                        config,
                         getItemStats,
                         {
                             type: i,
@@ -61,7 +57,6 @@ export function analyzeItems(
                 acc[setId] = analyzeEntity(
                     partialBuildDataset,
                     fullBuildDatset,
-                    config,
                     getItemStats,
                     {
                         type: "startingSets",

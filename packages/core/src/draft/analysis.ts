@@ -1,17 +1,11 @@
 import { defaultChampionRoleData } from "../models/dataset/ChampionRoleData";
 import { Dataset } from "../models/dataset/Dataset";
 import { Role } from "../models/Role";
-import {
-    getInteractionInfluenceWeight,
-    getDuoInteractionWeight,
-    getTeamDuoInteractionWeight,
-    getMatchupInteractionWeight,
-} from "./role-influence";
 import { winrateToRating, ratingToWinrate } from "../rating/ratings";
-import { RiskLevel, priorGamesByRiskLevel } from "../risk/risk-level";
 import { addStats, averageStats } from "../stats";
 import { getStats } from "./utils";
 import { getViewRatingOffset } from "./view-baseline";
+import { PRIOR_GAMES } from "./prior";
 import { getPairPriorGames } from "./pair-prior";
 import { getChampionPriorWinrate } from "./rare-pick-prior";
 
@@ -254,60 +248,30 @@ export function aggregateDraftResults(results: WeightedDraftResult[]) {
     };
 }
 
-export interface AnalyzeDraftConfig {
-    championWinrateInfluence: number;
-    matchupInfluence: number;
-    duoInfluence: number;
-    riskLevel: RiskLevel;
-    minGames: number;
-}
-
 export function analyzeDraft(
     dataset: Dataset,
     fullDataset: Dataset,
     team: Map<Role, string>,
     enemy: Map<Role, string>,
-    config: AnalyzeDraftConfig,
-    suggestionRole?: Role,
 ): DraftResult {
-    const priorGames = priorGamesByRiskLevel[config.riskLevel];
+    const priorGames = PRIOR_GAMES;
 
     const allyChampionRating = analyzeChampions(
         dataset,
         fullDataset,
         team,
         priorGames,
-        config.championWinrateInfluence,
     );
     const enemyChampionRating = analyzeChampions(
         dataset,
         fullDataset,
         enemy,
         priorGames,
-        config.championWinrateInfluence,
     );
 
-    const allyDuoRating = analyzeDuos(
-        fullDataset,
-        team,
-        priorGames,
-        suggestionRole,
-        config.duoInfluence,
-    );
-    const enemyDuoRating = analyzeDuos(
-        fullDataset,
-        enemy,
-        priorGames,
-        undefined,
-        config.duoInfluence,
-    );
-    const matchupRating = analyzeMatchups(
-        fullDataset,
-        team,
-        enemy,
-        priorGames,
-        config.matchupInfluence,
-    );
+    const allyDuoRating = analyzeDuos(fullDataset, team, priorGames);
+    const enemyDuoRating = analyzeDuos(fullDataset, enemy, priorGames);
+    const matchupRating = analyzeMatchups(fullDataset, team, enemy, priorGames);
 
     const totalRating =
         allyChampionRating.totalRating +
@@ -334,7 +298,6 @@ export function analyzeDraftWithRoleUncertainty(
     fullDataset: Dataset,
     teamComps: WeightedTeamComp[],
     enemyComps: WeightedTeamComp[],
-    config: AnalyzeDraftConfig,
 ) {
     const normalizedTeamComps = normalizeTeamComps(teamComps);
     const normalizedEnemyComps = normalizeTeamComps(enemyComps);
@@ -343,7 +306,7 @@ export function analyzeDraftWithRoleUncertainty(
     for (const [team, teamProbability] of normalizedTeamComps) {
         for (const [enemy, enemyProbability] of normalizedEnemyComps) {
             results.push({
-                result: analyzeDraft(dataset, fullDataset, team, enemy, config),
+                result: analyzeDraft(dataset, fullDataset, team, enemy),
                 weight: teamProbability * enemyProbability,
             });
         }
@@ -370,12 +333,9 @@ export function analyzeChampions(
     synergyMatchupDataset: Dataset,
     team: Map<Role, string>,
     priorGames: number,
-    championWinrateInfluence = 100,
 ): AnalyzeChampionsResult {
     const championResults: AnalyzeChampionResult[] = [];
     let totalRating = 0;
-    const influence =
-        Math.min(100, Math.max(0, championWinrateInfluence)) / 100;
 
     for (const [role, championKey] of team) {
         const championResult = analyzeChampion(
@@ -386,13 +346,8 @@ export function analyzeChampions(
             priorGames,
         );
 
-        const weightedChampionResult = {
-            ...championResult,
-            rating: championResult.rating * influence,
-        };
-
-        championResults.push(weightedChampionResult);
-        totalRating += weightedChampionResult.rating;
+        championResults.push(championResult);
+        totalRating += championResult.rating;
     }
 
     return {
@@ -476,8 +431,6 @@ export function analyzeDuos(
     dataset: Dataset,
     team: Map<Role, string>,
     priorGames: number,
-    suggestionRole?: Role,
-    influence = 100,
 ): AnalyzeDuosResult {
     const teamEntries = Array.from(team.entries()).sort((a, b) => a[0] - b[0]);
 
@@ -488,14 +441,6 @@ export function analyzeDuos(
         for (let j = i + 1; j < teamEntries.length; j++) {
             const [role, championKey] = teamEntries[i];
             const [role2, championKey2] = teamEntries[j];
-            // Candidate-related pairs use the same perspective as situational
-            // and blind scoring. Other pairs retain the neutral team average.
-            const interactionWeight =
-                suggestionRole === role
-                    ? getDuoInteractionWeight(role, role2)
-                    : suggestionRole === role2
-                      ? getDuoInteractionWeight(role2, role)
-                      : getTeamDuoInteractionWeight(role, role2);
             const duoResult = analyzeDuo(
                 dataset,
                 role,
@@ -503,7 +448,6 @@ export function analyzeDuos(
                 role2,
                 championKey2,
                 priorGames,
-                interactionWeight * getInteractionInfluenceWeight(influence),
             );
 
             duoResults.push(duoResult);
@@ -524,7 +468,6 @@ export function analyzeDuo(
     roleB: Role,
     championKeyB: string,
     priorGames: number,
-    interactionWeight = 1,
 ): AnalyzeDuoResult {
     const roleStats = getStats(dataset, championKeyA, roleA);
     const champion2RoleStats = getStats(dataset, championKeyB, roleB);
@@ -576,7 +519,7 @@ export function analyzeDuo(
     const winrate = adjustedStats.wins / adjustedStats.games;
 
     const actualRating = winrateToRating(winrate);
-    const rating = (actualRating - expectedRating) * interactionWeight;
+    const rating = actualRating - expectedRating;
 
     return {
         roleA,
@@ -616,7 +559,6 @@ export function analyzeMatchups(
     team: Map<Role, string>,
     enemy: Map<Role, string>,
     priorGames: number,
-    influence = 100,
 ): AnalyzeMatchupsResult {
     const matchupResults: AnalyzeMatchupResult[] = [];
     let totalRating = 0;
@@ -630,8 +572,6 @@ export function analyzeMatchups(
                 enemyRole,
                 enemyChampionKey,
                 priorGames,
-                getMatchupInteractionWeight(allyRole, enemyRole) *
-                    getInteractionInfluenceWeight(influence),
             );
 
             matchupResults.push(matchupResult);
@@ -652,7 +592,6 @@ export function analyzeMatchup(
     enemyRole: Role,
     enemyChampionKey: string,
     priorGames: number,
-    interactionWeight = 1,
 ): AnalyzeMatchupResult {
     const roleStats = getStats(dataset, allyChampionKey, allyRole);
     const enemyRoleStats = getStats(dataset, enemyChampionKey, enemyRole);
@@ -715,7 +654,7 @@ export function analyzeMatchup(
     const winrate = adjustedStats.wins / adjustedStats.games;
 
     const actualRating = winrateToRating(winrate);
-    const rating = (actualRating - expectedRating) * interactionWeight;
+    const rating = actualRating - expectedRating;
 
     return {
         roleA: allyRole,

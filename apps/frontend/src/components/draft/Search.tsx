@@ -2,11 +2,13 @@ import { Icon } from "solid-heroicons";
 import { magnifyingGlass, xMark } from "solid-heroicons/outline";
 import { onCleanup, onMount, Show } from "solid-js";
 import { useDraftFilters } from "../../contexts/DraftFiltersContext";
-import { useUser } from "../../contexts/UserContext";
+
+export function focusSearch() {
+    document.getElementById("draftTableSearch")?.focus();
+}
 
 export function Search() {
     const { search, setSearch } = useDraftFilters();
-    const { setConfig } = useUser();
 
     // eslint-disable-next-line prefer-const -- solid js ref
     let inputEl: HTMLInputElement | undefined = undefined;
@@ -14,14 +16,6 @@ export function Search() {
     function onInput(e: Event) {
         const input = e.currentTarget as HTMLInputElement;
         setSearch(input.value);
-        if (input.value === "DANGEROUSLY_ENABLE_BETA_FEATURES") {
-            setConfig((config) => ({ ...config, enableBetaFeatures: true }));
-            setSearch("");
-        }
-        if (input.value === "DANGEROUSLY_DISABLE_BETA_FEATURES") {
-            setConfig((config) => ({ ...config, enableBetaFeatures: false }));
-            setSearch("");
-        }
     }
 
     onMount(() => {

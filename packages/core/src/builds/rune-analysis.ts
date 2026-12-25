@@ -1,4 +1,3 @@
-import { AnalyzeDraftConfig } from "../draft/analysis";
 import {
     PartialBuildDataset,
     FullBuildDataset,
@@ -28,7 +27,6 @@ export type RunesAnalysisResult = {
 export function analyzeRunes(
     partialBuildDataset: PartialBuildDataset,
     fullBuildDataset: FullBuildDataset,
-    config: AnalyzeDraftConfig,
 ): RunesAnalysisResult {
     const analyze = (runeType: RuneType) => {
         const runeIds = Object.keys(
@@ -40,7 +38,6 @@ export function analyzeRunes(
                 const runeResult = analyzeEntity(
                     partialBuildDataset,
                     fullBuildDataset,
-                    config,
                     getRuneStats,
                     {
                         type: runeType,

@@ -1,10 +1,9 @@
-import { createSuggestionCache } from "@draftgap/core/src/draft/suggestion-cache";
+import { getSuggestionsWithRoleUncertainty } from "@draftgap/core/src/draft/suggestions";
 import type {
     SuggestionRequest,
     SuggestionResponse,
 } from "./suggestions.types";
 
-const calculate = createSuggestionCache();
 let datasets: SuggestionRequest["datasets"];
 
 self.onmessage = ({ data }: MessageEvent<SuggestionRequest>) => {
@@ -14,13 +13,11 @@ self.onmessage = ({ data }: MessageEvent<SuggestionRequest>) => {
         if (!datasets) throw new Error("Recommendation data is unavailable.");
         response = {
             id: data.id,
-            suggestions: calculate(
+            suggestions: getSuggestionsWithRoleUncertainty(
                 datasets.dataset,
                 datasets.interactions,
                 data.team,
                 data.enemy,
-                data.config,
-                data.bans,
             ),
         };
     } catch (error) {

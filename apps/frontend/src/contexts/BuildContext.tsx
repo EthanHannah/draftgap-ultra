@@ -9,7 +9,7 @@ import {
 } from "solid-js";
 import { analyzeBuild } from "@draftgap/core/src/builds/analysis";
 import { fetchBuildData } from "@draftgap/core/src/builds/data";
-import { useDraft } from "./DraftContext";
+import { getPickedChampionKey, useDraft } from "./DraftContext";
 import { Team } from "@draftgap/core/src/models/Team";
 import { BuildEntity } from "@draftgap/core/src/models/build/BuildEntity";
 import { useDraftAnalysis } from "./DraftAnalysisContext";
@@ -17,17 +17,17 @@ import { useDataset } from "./DatasetContext";
 import { useDraftView } from "./DraftViewContext";
 import { useMedia } from "../hooks/useMedia";
 import { fetchDesktopBuild, fetchDesktopItemSets } from "../utils/builds";
-import { useUser } from "./UserContext";
 import { BuildQueryKey, getBuildPlaceholderData } from "../utils/build-query";
+
+// Item and rune changes make older patches misleading for builds.
+const BUILD_TIME_RANGE = "current-patch" as const;
 
 export function createBuildContext() {
     const { allyTeam, opponentTeam } = useDraft();
     const { dataset, dataset30Days } = useDataset();
-    const { allyTeamComp, opponentTeamComp, draftAnalysisConfig } =
-        useDraftAnalysis();
+    const { allyTeamComp, opponentTeamComp } = useDraftAnalysis();
     const { currentDraftView } = useDraftView();
     const { isDesktop } = useMedia();
-    const { config } = useUser();
 
     const [buildPick, _setBuildPick] = createSignal<{
         team: Team;
@@ -61,7 +61,7 @@ export function createBuildContext() {
         if (!buildPick()) return;
 
         const team = buildPick()!.team === "ally" ? allyTeam : opponentTeam;
-        const championKey = team[buildPick()!.index].championKey;
+        const championKey = getPickedChampionKey(team[buildPick()!.index]);
         if (championKey) return;
 
         _setBuildPick(undefined);
@@ -83,7 +83,9 @@ export function createBuildContext() {
 
     const team = () => (buildPick()?.team === "ally" ? allyTeam : opponentTeam);
     const championKey = () =>
-        buildPick() ? team()[buildPick()!.index].championKey : undefined;
+        buildPick()
+            ? getPickedChampionKey(team()[buildPick()!.index])
+            : undefined;
     const myTeamComp = () => {
         if (!buildPick()) return undefined;
         return buildPick()!.team === "ally"
@@ -108,7 +110,7 @@ export function createBuildContext() {
         () =>
             [
                 "build",
-                config.lolalyticsTimeRange,
+                BUILD_TIME_RANGE,
                 championKey(),
                 championRole(),
                 theirTeamComp()
@@ -140,7 +142,7 @@ export function createBuildContext() {
                 theirTeamComp()!,
                 fetchDesktopBuild,
                 fetchDesktopItemSets,
-                config.lolalyticsTimeRange,
+                BUILD_TIME_RANGE,
             );
         },
         refetchInterval: false,
@@ -182,7 +184,6 @@ export function createBuildContext() {
             dataset30Days()!,
             query.data.partialDataset,
             query.data.fullDataset,
-            draftAnalysisConfig(),
         );
     });
 

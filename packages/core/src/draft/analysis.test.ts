@@ -1,10 +1,5 @@
-import {
-    getTeamDuoInteractionWeight,
-    getMatchupInteractionWeight,
-} from "./role-influence";
 import { describe, expect, test } from "bun:test";
 import {
-    analyzeChampions,
     analyzeDuo,
     analyzeDraft,
     analyzeDraftWithRoleUncertainty,
@@ -87,42 +82,8 @@ function createDataset() {
     } satisfies Dataset;
 }
 
-describe("fixed role influence", () => {
-    test("candidate perspective affects only its pairs and is independent of enumeration order", () => {
-        const dataset = createDataset();
-        const team = new Map([
-            [Role.Top, "top"],
-            [Role.Jungle, "jungle"],
-        ]);
-        const raw = analyzeDuo(
-            dataset,
-            Role.Top,
-            "top",
-            Role.Jungle,
-            "jungle",
-            1000,
-        );
-        expect(
-            analyzeDuos(dataset, team, 1000, Role.Jungle).totalRating,
-        ).toBeCloseTo(raw.rating);
-        expect(
-            analyzeDuos(dataset, team, 1000, Role.Top).totalRating,
-        ).toBeCloseTo(raw.rating);
-        expect(
-            analyzeDuos(
-                dataset,
-                new Map([...team].reverse()),
-                1000,
-                Role.Jungle,
-            ).totalRating,
-        ).toBeCloseTo(raw.rating);
-        // An unrelated recommendation must not reweight already-known duos.
-        expect(
-            analyzeDuos(dataset, team, 1000, Role.Support).totalRating,
-        ).toBeCloseTo(analyzeDuos(dataset, team, 1000).totalRating);
-    });
-
-    test("weights known duos once while leaving standalone pair analysis raw", () => {
+describe("known pairs", () => {
+    test("counts known duos once, regardless of enumeration order", () => {
         const dataset = createDataset();
         const raw = analyzeDuo(
             dataset,
@@ -137,15 +98,13 @@ describe("fixed role influence", () => {
             [Role.Jungle, "jungle"],
         ]);
         const result = analyzeDuos(dataset, team, 0);
-        expect(result.totalRating).toBeCloseTo(
-            raw.rating * getTeamDuoInteractionWeight(Role.Top, Role.Jungle),
-        );
+        expect(result.totalRating).toBeCloseTo(raw.rating);
         expect(
             analyzeDuos(dataset, new Map([...team].reverse()), 0).totalRating,
         ).toBeCloseTo(result.totalRating);
     });
 
-    test("weights known matchups once and preserves team-side symmetry", () => {
+    test("counts known matchups once and preserves team-side symmetry", () => {
         const dataset = createDataset();
         const ally = new Map([[Role.Top, "top"]]);
         const enemy = new Map([[Role.Jungle, "jungle"]]);
@@ -158,32 +117,10 @@ describe("fixed role influence", () => {
             0,
         );
         const result = analyzeMatchups(dataset, ally, enemy, 0);
-        expect(result.totalRating).toBeCloseTo(
-            raw.rating * getMatchupInteractionWeight(Role.Top, Role.Jungle),
-        );
+        expect(result.totalRating).toBeCloseTo(raw.rating);
         expect(
             analyzeMatchups(dataset, enemy, ally, 0).totalRating,
         ).toBeCloseTo(-result.totalRating);
-    });
-});
-
-describe("champion winrate influence", () => {
-    test("scales individual champion ratings by the configured percentage", () => {
-        const dataset = createDataset();
-        dataset.championData.top.statsByRole[Role.Top].wins = 60;
-        const team = new Map([[Role.Top, "top"]]);
-
-        const fullRating = analyzeChampions(dataset, dataset, team, 0, 100);
-        const halfRating = analyzeChampions(dataset, dataset, team, 0, 50);
-        const zeroRating = analyzeChampions(dataset, dataset, team, 0, 0);
-
-        expect(halfRating.totalRating).toBeCloseTo(
-            fullRating.totalRating * 0.5,
-        );
-        expect(halfRating.championResults[0].rating).toBeCloseTo(
-            fullRating.championResults[0].rating * 0.5,
-        );
-        expect(zeroRating.totalRating).toBe(0);
     });
 });
 
@@ -252,7 +189,7 @@ describe("interaction sample-size shrinkage", () => {
         expect(denseMatchup.rating).toBeGreaterThan(sparseMatchup.rating);
     });
 
-    test("trusts sparse interactions monotonically more at higher risk", () => {
+    test("trusts sparse interactions monotonically more with a smaller prior", () => {
         const dataset = createDataset();
         const priorGames = [3000, 2000, 1000, 500, 250];
         const duoRatings = priorGames.map(
@@ -294,26 +231,17 @@ describe("flex-pick uncertainty", () => {
         topStats.wins = 60;
         jungleStats.games = 100;
         jungleStats.wins = 40;
-        const config = {
-            championWinrateInfluence: 100,
-            matchupInfluence: 100,
-            duoInfluence: 100,
-            riskLevel: "medium" as const,
-            minGames: 0,
-        };
         const top = analyzeDraft(
             dataset,
             dataset,
             new Map([[Role.Top, "top"]]),
             new Map(),
-            config,
         );
         const jungle = analyzeDraft(
             dataset,
             dataset,
             new Map([[Role.Jungle, "top"]]),
             new Map(),
-            config,
         );
 
         const uncertain = analyzeDraftWithRoleUncertainty(
@@ -324,7 +252,6 @@ describe("flex-pick uncertainty", () => {
                 [new Map([[Role.Jungle, "top"]]), 0.25],
             ],
             [[new Map(), 1]],
-            config,
         );
 
         expect(uncertain.totalRating).toBeCloseTo(

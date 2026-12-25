@@ -39,7 +39,7 @@ function createDataset(keys: string[]): Dataset {
 // Six top laners face six junglers (36 pairs, 360k games). Matchups alternate
 // between +2% and -2% so every champion still averages 50%; duos are all
 // neutral. The true matchup variance is 0.02², so the fitted pseudo-games are
-// 0.25 / (0.02² - 0.25 / 10,000) ≈ 667 at Medium risk.
+// 0.25 / (0.02² - 0.25 / 10,000) ≈ 667.
 function createLargeDataset() {
     const tops = Array.from({ length: 6 }, (_, i) => `t${i}`);
     const junglers = Array.from({ length: 6 }, (_, i) => `j${i}`);
@@ -123,17 +123,6 @@ describe("per-pair prior games", () => {
                 matchupEffect,
             ),
         ).toBe(fitted);
-        // Risk levels scale caution relative to Medium.
-        expect(
-            getPairPriorGames(
-                dataset,
-                "matchup",
-                Role.Top,
-                Role.Jungle,
-                2000,
-                matchupEffect,
-            ),
-        ).toBeCloseTo(fitted * 2, 6);
         // A role pair without real spread is held near neutral.
         expect(
             getPairPriorGames(
@@ -166,12 +155,12 @@ describe("per-pair prior games", () => {
             "j1",
             0,
         ).rating;
-        // Fitted Low-risk prior ≈ 1333 games against 10,000 observed.
+        // Fitted prior ≈ 667 games against 10,000 observed.
         expect(shrunk / raw).toBeGreaterThan(10_000 / (10_000 + 2000));
-        expect(shrunk / raw).toBeCloseTo(10_000 / (10_000 + 1333.3), 2);
+        expect(shrunk / raw).toBeCloseTo(10_000 / (10_000 + 666.7), 2);
     });
 
-    test("small datasets keep the risk level's fixed pseudo-games", () => {
+    test("small datasets keep the fixed pseudo-games", () => {
         const dataset = createDataset(["a", "b"]);
         expect(
             getPairPriorGames(
