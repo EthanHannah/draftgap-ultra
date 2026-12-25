@@ -32,9 +32,10 @@ const USAGE_PRIOR_GAMES = 200;
 // core. Enemies can change the build, but never into one for another rune.
 const MIN_RUNE_FIT = 0.2;
 
-const MIN_LATER_ITEM_GAMES = 100;
-const MIN_OPTION_SHARE = 0.03;
-const LATER_ITEM_COUNT = 3;
+const MIN_LATER_ITEM_GAMES = 30;
+const MIN_LATER_ITEM_SHARE = 0.05;
+const LATER_ITEM_COUNT = 6;
+const MIN_BOOTS_SHARE = 0.03;
 
 // Players must buy an item this much more often for it to count as an answer.
 const ANSWER_USAGE_RATIO = 1.2;
@@ -235,7 +236,7 @@ export function createMatchedBuild(
         hasBootsInOrder ||
         (buysBootsWithCore(sets, core.key, bootIds) ?? usuallyBuysBoots)
             ? bootsOptions
-                  .filter(({ share }) => share >= MIN_OPTION_SHARE)
+                  .filter(({ share }) => share >= MIN_BOOTS_SHARE)
                   .sort(byScore)[0]
             : undefined;
     const items = order.flatMap((id) => {
@@ -251,15 +252,18 @@ export function createMatchedBuild(
                 dataset.itemData[id] &&
                 !WIN_MORE_ITEMS.has(id) &&
                 games >= MIN_LATER_ITEM_GAMES &&
-                games / later.total >= MIN_OPTION_SHARE,
+                games / later.total >= MIN_LATER_ITEM_SHARE,
         )
         .map(([id, games]) => ({
             id,
+            games,
             // Win rates of late items mostly show who was winning already.
             ...evaluate([id], ITEM_SLOTS, games / later.total),
         }))
         .sort(byScore)
         .slice(0, LATER_ITEM_COUNT)
+        // The enemies decide which items are listed, popularity in what order.
+        .sort((a, b) => b.games - a.games)
         .map(({ id }) => toItem(id, ITEM_SLOTS));
 
     return {

@@ -158,7 +158,7 @@ describe("matched builds", () => {
         expect(create(tankRune).share).toBeGreaterThan(0.9);
     });
 
-    test("swap boots and later items for the enemy team, and say why", () => {
+    test("swap boots for the enemy team, and say why", () => {
         const usual = create(tankRune);
         expect(ids(usual.laterItems)).toEqual([ARMOR, MAGIC_RESIST]);
         expect(usual.items.every((item) => !item.answers.length)).toBe(true);
@@ -166,10 +166,51 @@ describe("matched builds", () => {
         const adapted = create(tankRune, [magicEnemy]);
         expect(ids(adapted.items)).toEqual([4, MAGIC_RESIST_BOOTS, 5, 6]);
         expect(adapted.items[1].answers).toEqual(["17"]);
-        expect(adapted.laterItems[0]).toEqual({
+        expect(adapted.laterItems[1]).toEqual({
             id: MAGIC_RESIST,
             answers: ["17"],
         });
+    });
+
+    test("list up to six later items, chosen for the enemies but most bought first", () => {
+        const RARE = 40;
+        const LATER = [41, 42, 43, 44, 45, 46, MAGIC_RESIST];
+        const allItems = Object.fromEntries(
+            [...Object.keys(itemData).map(Number), RARE, ...LATER].map((id) => [
+                id,
+                { id, name: String(id), gold: 3000 },
+            ]),
+        );
+        const getLater = (enemies: BuildSources["enemies"]) =>
+            ids(
+                createMatchedBuild(
+                    candidates.filter(({ itemIds }) => itemIds[0] === 4),
+                    undefined,
+                    {
+                        ...sources,
+                        enemies,
+                        sets: {
+                            ...sets,
+                            coreSets: {
+                                ...sets.coreSets!,
+                                itemBootSet4: Object.fromEntries([
+                                    ...LATER.map((id, i) => [
+                                        `4_5_6_${id}`,
+                                        [2_000 - i * 100, 1_000 - i * 50],
+                                    ]),
+                                    [`4_5_6_${RARE}`, [400, 200]],
+                                ]),
+                            },
+                        },
+                    },
+                    { itemData: allItems },
+                )!.laterItems,
+            );
+        expect(getLater([])).toEqual([41, 42, 43, 44, 45, 46]);
+        const adapted = getLater([magicEnemy]);
+        expect(adapted).toHaveLength(6);
+        expect(adapted.at(-1)).toBe(MAGIC_RESIST);
+        expect(adapted).not.toContain(RARE);
     });
 
     test("never leave the rune's builds because of an enemy", () => {
