@@ -60,7 +60,7 @@ export function useLeaguePushes() {
     return { runes, build };
 }
 
-/** Pushes the user's own build, whichever build is on screen. */
+/** Loads and pushes the user's own build, whichever build is on screen. */
 function createAutoPush(
     runes: LeaguePush<RunePage>,
     build: LeaguePush<BuildSet>,
@@ -78,17 +78,19 @@ function createAutoPush(
         currentDraftView().type === "builds" &&
         buildPick()?.team === "ally" &&
         buildPick()?.index === pick()?.index;
-    const isWanted = () =>
-        (config.autoPushRunes || config.autoPushBuild) &&
-        isInChampSelect() &&
-        (enemyPicksDone() || isOnScreen());
 
-    const { query, championKey } = createBuildQuery(pick, isWanted);
+    // Loaded from the lock-in on, also without auto push, so that the build is
+    // there by the time the last enemy has picked.
+    const { query, championKey } = createBuildQuery(
+        pick,
+        () => isInChampSelect() && !!pick(),
+    );
     const { runePage, itemSet } = createSelectedBuild(query, championKey);
 
     // Not while a new enemy is still being taken into account.
     const isReady = () =>
-        isWanted() &&
+        isInChampSelect() &&
+        (enemyPicksDone() || isOnScreen()) &&
         championKey() === lockedPick()?.championKey &&
         !query.isFetching &&
         !query.isPlaceholderData;

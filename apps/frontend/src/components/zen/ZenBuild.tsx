@@ -68,8 +68,14 @@ function Entity(props: {
 
 export function ZenBuild(props: { pushes: LeaguePushes }) {
     const { dataset } = useDataset();
-    const { query, championKey, championRole, buildPick, chooseRune } =
-        useBuild();
+    const {
+        query,
+        isRetrying,
+        championKey,
+        championRole,
+        buildPick,
+        chooseRune,
+    } = useBuild();
     const { lockedPick } = useLolClient();
     const { config, setConfig } = useUser();
 
@@ -179,7 +185,9 @@ export function ZenBuild(props: { pushes: LeaguePushes }) {
                         </div>
                     </Match>
                     <Match when={query.data}>
-                        <Show when={query.data?.warnings.length}>
+                        <Show
+                            when={query.data?.warnings.length && !isRetrying()}
+                        >
                             <div class="text-amber-200" role="status">
                                 <For each={query.data?.warnings}>
                                     {(warning) => <p>{warning}</p>}

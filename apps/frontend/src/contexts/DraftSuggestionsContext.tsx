@@ -30,6 +30,8 @@ export function createDraftSuggestionsContext() {
     const [suggestions, setSuggestions] = createSignal<Suggestion[]>([]);
     const [isCalculating, setIsCalculating] = createSignal(false);
     const [error, setError] = createSignal<string>();
+    // Nothing is left to suggest once the user has a champion.
+    const [isPaused, setIsPaused] = createSignal(false);
     let client: ReturnType<typeof createSuggestionWorker> | undefined;
     onCleanup(() => client?.dispose());
 
@@ -40,7 +42,7 @@ export function createDraftSuggestionsContext() {
     );
 
     createEffect(() => {
-        if (!isLoaded() || currentDraftView().type !== "draft") {
+        if (!isLoaded() || isPaused() || currentDraftView().type !== "draft") {
             client?.clear();
             batch(() => {
                 setSuggestions([]);
@@ -129,6 +131,7 @@ export function createDraftSuggestionsContext() {
         banSuggestions,
         isCalculating,
         error,
+        setIsPaused,
     };
 }
 

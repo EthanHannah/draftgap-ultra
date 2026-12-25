@@ -1,6 +1,5 @@
 import { readFileSync, writeFileSync, readdirSync, statSync } from "fs";
 import { join, basename } from "path";
-import { exec } from "child_process";
 
 function getNextVersion(currentVersion: string, versionType: string): string {
     const versionParts = currentVersion.split(".");
@@ -43,7 +42,7 @@ function getPaths(dir: string, fileName: string): string[] {
 export function main() {
     const args = process.argv.slice(2);
     if (args.length !== 1) {
-        console.error("Usage: bun bump:version PATCH|MINOR|MAJOR");
+        console.error("Usage: bun run bump-version PATCH|MINOR|MAJOR");
         return;
     }
     const versionType = args[0].toUpperCase();
@@ -78,21 +77,6 @@ export function main() {
     );
 
     console.log(`Bumped version from ${currentVersion} to ${nextVersion}`);
-
-    console.log("Releasing new version...");
-
-    const cmd = `git commit -am "Release ${nextVersion}" && git tag v${nextVersion} && git push && git push --tags`;
-    console.log(cmd);
-
-    exec(cmd, (err, stdout, stderr) => {
-        if (err) {
-            console.error(err);
-            return;
-        }
-
-        console.log(stdout);
-        console.error(stderr);
-    });
 }
 
 main();

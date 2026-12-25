@@ -21,7 +21,7 @@ tauri = { version = "2", features = ["devtools", "unstable"] }
 regex = "1.7.0"
 color-eyre = "0.6.2"
 reqwest = { version = "0.13.1", features = ["json", "gzip"] }
-tokio = { version = "1", features = ["sync", "fs", "io-util"] }
+tokio = { version = "1", features = ["sync", "fs", "io-util", "time"] }
 tauri-plugin-process = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-opener = "2"

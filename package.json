@@ -1,11 +1,12 @@
 {
     "name": "draftgap",
-    "version": "4.16.0",
+    "version": "4.17.0",
     "workspaces": [
         "packages/*",
         "apps/*"
     ],
     "scripts": {
+        "dist": "bun scripts/build-app.ts",
         "bump-version": "bun run typecheck && bun scripts/bump-version.ts",
         "typecheck": "turbo typecheck",
         "dev": "bun run --filter @draftgap/frontend dev",

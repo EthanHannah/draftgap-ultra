@@ -7,7 +7,6 @@ import {
     createSignal,
     useContext,
 } from "solid-js";
-import { analyzeBuild } from "@draftgap/core/src/builds/analysis";
 import { fetchBuildData } from "@draftgap/core/src/builds/data";
 import { getPickedChampionKey, useDraft } from "./DraftContext";
 import { Team } from "@draftgap/core/src/models/Team";
@@ -21,6 +20,8 @@ import {
     BuildQueryKey,
     fetchWithFallback,
     getBuildPlaceholderData,
+    getDatasetId,
+    getRetryInterval,
 } from "../utils/build-query";
 
 type BuildPick = { team: Team; index: number };
@@ -64,7 +65,7 @@ export function createBuildQuery(
                 theirTeamComp()
                     ? Object.fromEntries(theirTeamComp()!)
                     : undefined,
-                dataset(),
+                getDatasetId(dataset()),
             ] satisfies BuildQueryKey,
     );
     const query = createQuery(() => ({
@@ -99,12 +100,16 @@ export function createBuildQuery(
                 ),
             );
         },
-        refetchInterval: false,
+        refetchInterval: ({ state }) =>
+            getRetryInterval(state.data, state.dataUpdateCount),
+        // DraftGap is usually behind the League client.
+        refetchIntervalInBackground: true,
         refetchOnMount: false,
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,
         staleTime: 1000 * 60 * 60,
-        retry: false,
+        retry: 1,
+        retryDelay: 1000,
         get enabled() {
             return (
                 isDesktop &&
@@ -117,12 +122,22 @@ export function createBuildQuery(
         },
     }));
 
-    return { query, championKey, championRole };
+    /** Whether missing parts will be loaded again without the user's help. */
+    const isRetrying = () => {
+        const { data, dataUpdatedAt } = query;
+        const state = queryClient.getQueryState(queryKey());
+        return (
+            dataUpdatedAt > 0 &&
+            getRetryInterval(data, state?.dataUpdateCount ?? 0) !== false
+        );
+    };
+
+    return { query, championKey, championRole, isRetrying };
 }
 
 export function createBuildContext() {
     const { allyTeam, opponentTeam } = useDraft();
-    const { dataset, dataset30Days } = useDataset();
+    const { dataset } = useDataset();
     const { allyTeamComp, opponentTeamComp } = useDraftAnalysis();
     const { currentDraftView } = useDraftView();
 
@@ -175,7 +190,7 @@ export function createBuildContext() {
         setShowSelectedEntity(true);
     };
 
-    const { query, championKey, championRole } = createBuildQuery(
+    const { query, championKey, championRole, isRetrying } = createBuildQuery(
         buildPick,
         () => currentDraftView().type === "builds",
     );
@@ -200,25 +215,13 @@ export function createBuildContext() {
 
     (window as any).DRAFTGAP_DEBUG.partialBuildDataset = partialBuildDataset;
 
-    const buildAnalysisResult = createMemo(() => {
-        if (!query.data || !dataset() || !dataset30Days()) {
-            return;
-        }
-        return analyzeBuild(
-            dataset()!,
-            dataset30Days()!,
-            query.data.partialDataset,
-            query.data.fullDataset,
-        );
-    });
-
     return {
         query,
+        isRetrying,
         championKey,
         championRole,
         partialBuildDataset,
         fullBuildDataset,
-        buildAnalysisResult,
         buildPick,
         setBuildPick,
         runeChoices,

@@ -4,33 +4,25 @@ import type { ZenPicksProps } from "./ZenPicks";
 /** Every pick for the user's role, best first. */
 export function ZenList(props: ZenPicksProps) {
     return (
-        <div class="mx-auto grid w-full max-w-7xl grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-3 gap-y-6 px-4 py-8 xl:px-8">
+        <ul class="mx-auto grid w-full max-w-7xl grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-3 gap-y-6 px-4 py-8 xl:px-8">
             <For each={props.slots}>
                 {(slot) => {
-                    const isChosen = () => props.chosenKey === slot.championKey;
+                    const isLocked = () => props.lockedKey === slot.championKey;
 
                     return (
-                        <button
-                            type="button"
-                            class="group flex min-w-0 flex-col items-center gap-3 text-center transition-opacity duration-200 focus-visible:outline-none"
+                        <li
+                            class="flex min-w-0 flex-col items-center gap-3 text-center transition-opacity duration-200"
                             classList={{
-                                "opacity-20": !!props.chosenKey && !isChosen(),
-                                "opacity-50":
-                                    !props.chosenKey &&
-                                    !props.isBanning &&
-                                    !props.canLock,
+                                "opacity-20": !!props.lockedKey && !isLocked(),
                             }}
-                            disabled={!props.canLock}
-                            aria-label={`${props.canLock ? "Lock in " : ""}${slot.name}, ${slot.winrate ? `${slot.winrate} estimated win rate, ` : ""}${slot.note}`}
-                            onClick={() => props.onLock(slot.championKey)}
                         >
                             <img
                                 src={slot.imageUrl}
                                 alt=""
                                 loading="lazy"
-                                class="h-24 w-24 rounded-full object-cover ring-offset-4 ring-offset-[#101010] transition group-enabled:group-hover:ring-4 group-enabled:group-hover:ring-secondary group-focus-visible:ring-4 group-focus-visible:ring-secondary"
+                                class="h-24 w-24 rounded-full object-cover ring-offset-4 ring-offset-[#101010] transition"
                                 classList={{
-                                    "ring-4 ring-secondary": isChosen(),
+                                    "ring-4 ring-secondary": isLocked(),
                                 }}
                             />
                             <span class="flex flex-col">
@@ -46,10 +38,10 @@ export function ZenList(props: ZenPicksProps) {
                                     {slot.note}
                                 </span>
                             </span>
-                        </button>
+                        </li>
                     );
                 }}
             </For>
-        </div>
+        </ul>
     );
 }

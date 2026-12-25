@@ -7,7 +7,7 @@ use std::os::windows::process::CommandExt;
 
 use reqwest::{Client, Method};
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::time::Duration;
 use tauri::async_runtime::Mutex;
 mod builds;
@@ -111,16 +111,15 @@ async fn send_lcu_request(
     }
     let lcu_data = lcu_data_mutex.as_ref().unwrap();
 
+    // Without a limit, one stuck answer would freeze the draft on screen.
     let mut request = state
         .client
         .request(
             method,
             format!("https://127.0.0.1:{}/{}", lcu_data.port, path),
         )
-        .basic_auth(&lcu_data.username, Some(&lcu_data.password));
-    if !is_read {
-        request = request.timeout(Duration::from_secs(5));
-    }
+        .basic_auth(&lcu_data.username, Some(&lcu_data.password))
+        .timeout(Duration::from_secs(5));
     if let Some(body) = body {
         request = request.json(&body);
     }
@@ -176,6 +175,13 @@ async fn send_lcu_request(
     Ok(json)
 }
 
+/// Timers in the page are slowed down, to once a minute at worst, while the
+/// window is covered by the League client.
+#[tauri::command]
+async fn wait(ms: u64) {
+    tokio::time::sleep(Duration::from_millis(ms.min(10_000))).await;
+}
+
 #[tauri::command]
 async fn get_champ_select_session(
     state: tauri::State<'_, AppState>,
@@ -196,25 +202,6 @@ async fn get_grid_champions(state: tauri::State<'_, AppState>) -> Result<Value, 
 #[tauri::command]
 async fn get_pickable_champion_ids(state: tauri::State<'_, AppState>) -> Result<Value, String> {
     get_lcu_response(&state, "lol-champ-select/v1/pickable-champion-ids").await
-}
-
-/// Selects the champion for the given pick action and locks it in.
-#[tauri::command]
-async fn lock_in_champion(
-    state: tauri::State<'_, AppState>,
-    action_id: u32,
-    champion_id: u32,
-) -> Result<(), String> {
-    let action = format!("lol-champ-select/v1/session/actions/{action_id}");
-    send_lcu_request(
-        &state,
-        Method::PATCH,
-        &action,
-        Some(json!({ "championId": champion_id })),
-    )
-    .await?;
-    send_lcu_request(&state, Method::POST, &format!("{action}/complete"), None).await?;
-    Ok(())
 }
 
 #[tauri::command]
@@ -292,11 +279,11 @@ fn main() {
         )
         .manage(riot::RiotHttpClient::new().expect("Could not build Riot API client"))
         .invoke_handler(tauri::generate_handler![
+            wait,
             get_champ_select_session,
             get_current_summoner,
             get_grid_champions,
             get_pickable_champion_ids,
-            lock_in_champion,
             get_rune_pages,
             create_rune_page,
             update_rune_page,

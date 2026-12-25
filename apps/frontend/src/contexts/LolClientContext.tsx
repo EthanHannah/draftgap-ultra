@@ -13,6 +13,7 @@ import {
     getCurrentSummoner,
     getGridChampions,
     getPickableChampionIds,
+    wait,
 } from "../api/lcu-api";
 import { getRoleFromString, Role } from "@draftgap/core/src/models/Role";
 import { Team } from "@draftgap/core/src/models/Team";
@@ -434,12 +435,12 @@ export const createLolClientContext = () => {
         setOwnedChampions(new Set(ownedChampions.map((c) => String(c))));
     };
 
-    const [integrationTimeout, setIntegrationTimeout] = createSignal<
-        NodeJS.Timeout | undefined
-    >();
+    // Changes on every start and stop, which ends the loop that is running.
+    let integrationRun = 0;
 
     const startLolClientIntegration = () => {
         if (!isDesktop) return;
+        const run = ++integrationRun;
 
         const update = async () => {
             try {
@@ -496,15 +497,18 @@ export const createLolClientContext = () => {
                 [ClientState.NotFound]: 2000,
                 [ClientState.Disabled]: 2000,
             }[clientState()];
-            setIntegrationTimeout(setTimeout(() => update(), timeoutMs));
+            await wait(timeoutMs).catch(
+                () => new Promise((resolve) => setTimeout(resolve, timeoutMs)),
+            );
         };
-        update();
+        const loop = async () => {
+            while (run === integrationRun) await update();
+        };
+        void loop();
     };
 
     const stopLolClientIntegration = () => {
-        if (integrationTimeout() != null) {
-            clearTimeout(integrationTimeout());
-        }
+        integrationRun++;
         setClientState(ClientState.Disabled);
     };
 

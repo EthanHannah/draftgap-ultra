@@ -10,6 +10,11 @@ import {
     LolSummonerSummoner,
 } from "../types/Lcu";
 
+/** Unlike a timer, this is not slowed down while the window is covered. */
+export async function wait(ms: number) {
+    await invoke("wait", { ms });
+}
+
 export async function getChampSelectSession(): Promise<LolChampSelectChampSelectSession | null> {
     return (await invoke(
         "get_champ_select_session",
@@ -28,10 +33,6 @@ export async function getGridChampions(): Promise<LolChampSelectGridChampions | 
 
 export async function getPickableChampionIds(): Promise<number[] | null> {
     return (await invoke("get_pickable_champion_ids")) as number[] | null;
-}
-
-export async function lockInChampion(actionId: number, championId: number) {
-    await invoke("lock_in_champion", { actionId, championId });
 }
 
 export async function getRunePages() {

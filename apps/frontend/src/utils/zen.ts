@@ -85,18 +85,3 @@ export function getActivePickAction(session: LolChampSelectChampSelectSession) {
                 !action.completed,
         );
 }
-
-/** Whether a ban or another player's pick already took the champion. */
-export function isChampionTaken(
-    session: LolChampSelectChampSelectSession,
-    championId: number,
-) {
-    return session.actions
-        .flat()
-        .some(
-            (action) =>
-                action.completed &&
-                action.championId === championId &&
-                (action.type === "ban" || action.type === "pick"),
-        );
-}

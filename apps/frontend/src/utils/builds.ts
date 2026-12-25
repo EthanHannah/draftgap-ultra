@@ -15,6 +15,7 @@ export async function fetchDesktopItemSets(request: BuildRequest) {
 }
 import {
     BuildRequest,
+    NoBuildDataError,
     parseLolalyticsBuildPage,
 } from "@draftgap/core/src/builds/lolalytics";
 
@@ -27,6 +28,10 @@ export async function fetchDesktopBuild(request: BuildRequest) {
         });
         return parseLolalyticsBuildPage(html);
     } catch (error) {
+        // Matchups that nobody played do not have a page.
+        if (String(error).includes("HTTP 404")) {
+            throw new NoBuildDataError(String(error));
+        }
         throw error instanceof Error ? error : new Error(String(error));
     }
 }

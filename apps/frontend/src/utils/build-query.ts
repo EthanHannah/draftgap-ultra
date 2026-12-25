@@ -7,8 +7,19 @@ export type BuildQueryKey = readonly [
     string | undefined,
     Role | undefined,
     Partial<Record<Role, string>> | undefined,
-    Dataset | undefined,
+    number | undefined,
 ];
+
+const datasetIds = new WeakMap<Dataset, number>();
+let nextDatasetId = 1;
+
+/** Stands in for a dataset in query keys, which are turned into text. */
+export function getDatasetId(dataset: Dataset | undefined) {
+    if (!dataset) return undefined;
+    const id = datasetIds.get(dataset) ?? nextDatasetId++;
+    datasetIds.set(dataset, id);
+    return id;
+}
 
 export function getBuildPlaceholderData<T>(
     previousData: T | undefined,
@@ -26,6 +37,19 @@ export function getBuildPlaceholderData<T>(
     )
         ? previousData
         : undefined;
+}
+
+const MAX_UPDATES = 5;
+const RETRY_INTERVAL_MS = 2_000;
+
+/** When to load missing parts of a build again, or false to leave it. */
+export function getRetryInterval(
+    data: { warnings: string[] } | null | undefined,
+    updateCount: number,
+) {
+    return data?.warnings.length && updateCount < MAX_UPDATES
+        ? RETRY_INTERVAL_MS
+        : false;
 }
 
 type BuildResult = {

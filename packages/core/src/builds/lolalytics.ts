@@ -47,6 +47,9 @@ export type LolalyticsBuildData = {
     suggestedRunePage?: SuggestedRunePage;
 };
 
+/** Lolalytics has no games at all for this request, so retrying is useless. */
+export class NoBuildDataError extends Error {}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
     return value !== null && typeof value === "object" && !Array.isArray(value);
 }

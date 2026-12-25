@@ -1,5 +1,11 @@
 import { FetchQueryOptions, QueryClient } from "@tanstack/query-core";
-import { BUILD_ROLES, BuildRequest, LolalyticsBuildData } from "./lolalytics";
+import {
+    BUILD_ROLES,
+    BuildRequest,
+    LolalyticsBuildData,
+    NoBuildDataError,
+} from "./lolalytics";
+import { getJungleItems } from "./jungle-items";
 import { Role } from "../models/Role";
 import {
     FullBuildDataset,
@@ -26,6 +32,19 @@ import {
 } from "./recommendations";
 
 const MAX_RUNE_OPTIONS = 3;
+// One slow matchup must not hold up the whole build. It keeps loading, so the
+// next fetch can use it.
+const MATCHUP_DEADLINE_MS = 2_500;
+
+function withDeadline<T>(promise: Promise<T>, ms: number) {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("Still loading")), ms);
+    });
+    return Promise.race([promise, deadline]).finally(() =>
+        clearTimeout(timeout),
+    );
+}
 
 function getRunesBuildData(
     dataset: Dataset,
@@ -359,6 +378,7 @@ export async function fetchBuildData(
     load: (request: BuildRequest) => Promise<LolalyticsBuildData>,
     loadItemSets?: (request: BuildRequest) => Promise<FullBuildSets>,
     timeRange: "current-patch" | "30-days" = "current-patch",
+    matchupDeadlineMs = MATCHUP_DEADLINE_MS,
 ) {
     // convert patch from 13.7.1 to 13.7
     const patch = dataset.version.split(".").slice(0, 2).join(".");
@@ -370,7 +390,7 @@ export async function fetchBuildData(
     const request = { championId, role: BUILD_ROLES[role] };
     const pathResultsPromise = loadItemSets
         ? Promise.allSettled(
-              [patch, "30"].map((range) => {
+              [timeRange === "current-patch" ? patch : "30"].map((range) => {
                   const parameters = { ...request, patch: range };
                   return queryClient.fetchQuery({
                       queryKey: ["lolalytics-build-paths-v2", parameters],
@@ -437,7 +457,9 @@ export async function fetchBuildData(
     const results = await Promise.allSettled([
         championPatchDataPromises,
         champion30DaysDataPromises,
-        ...matchup30DaysDataPromises,
+        ...matchup30DaysDataPromises.map((matchup) =>
+            withDeadline(matchup, matchupDeadlineMs),
+        ),
     ]);
     const [patchResult, monthResult, ...matchupResults] = results;
     if (
@@ -474,7 +496,9 @@ export async function fetchBuildData(
               )
             : [];
     const missingMatchups = matchupResults.filter(
-        (result) => result.status === "rejected",
+        (result) =>
+            result.status === "rejected" &&
+            !(result.reason instanceof NoBuildDataError),
     ).length;
     if (monthResult.status === "fulfilled" && missingMatchups)
         warnings.push(
@@ -497,10 +521,7 @@ export async function fetchBuildData(
     );
 
     const pathResults = await pathResultsPromise;
-    const currentPaths = pathResults?.[0];
-    const monthPaths = pathResults?.[1];
-    const selectedPaths =
-        timeRange === "current-patch" ? currentPaths : monthPaths;
+    const selectedPaths = pathResults?.[0];
     const buildPaths =
         selectedPaths?.status === "fulfilled"
             ? { byLength: selectedPaths.value.paths, dataRange: timeRange }
@@ -543,13 +564,17 @@ export async function fetchBuildData(
               MAX_RUNE_OPTIONS,
           )
         : [];
-    const createBuild = (runePage: LolalyticsBuildData | undefined) =>
-        createMatchedBuild(
+    const createBuild = (runePage: LolalyticsBuildData | undefined) => {
+        const build = createMatchedBuild(
             coreCandidates,
             runePage,
             { ...enemyBuilds, base: base!, sets, bootIds },
             dataset,
         );
+        if (!build || role !== Role.Jungle) return build;
+        const jungleItems = getJungleItems(runePage ?? base!, dataset);
+        return { ...build, items: [...jungleItems, ...build.items] };
+    };
     const options = await Promise.all(
         keystones.map(async (option) => {
             const pageQuery = getLolalyticsChampionOptions(

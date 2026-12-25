@@ -29,8 +29,19 @@ setupAnalytics();
 const queryClient = new QueryClient();
 
 // IndexedDB instead of localStorage, the datasets are too large for it.
+let savedVersion: string | undefined;
 const persister = {
-    persistClient: (client: PersistedClient) => set("query-cache", client),
+    // Called for every change to any query, while saving datasets is slow.
+    persistClient: async (client: PersistedClient) => {
+        const version = client.clientState.queries
+            .map(
+                ({ queryHash, state }) => `${queryHash}:${state.dataUpdatedAt}`,
+            )
+            .join();
+        if (version === savedVersion) return;
+        savedVersion = version;
+        await set("query-cache", client);
+    },
     restoreClient: () => get<PersistedClient>("query-cache"),
     removeClient: () => del("query-cache"),
 };

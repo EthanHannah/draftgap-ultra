@@ -4,6 +4,7 @@ import { cog_6Tooth } from "solid-heroicons/solid";
 import { useBuild } from "../../contexts/BuildContext";
 import { useDataset } from "../../contexts/DatasetContext";
 import { useDraft } from "../../contexts/DraftContext";
+import { useDraftSuggestions } from "../../contexts/DraftSuggestionsContext";
 import { useDraftView } from "../../contexts/DraftViewContext";
 import { useLolClient } from "../../contexts/LolClientContext";
 import { cn } from "../../utils/style";
@@ -34,6 +35,7 @@ export function ZenMode() {
         isMyTurn,
     } = useLolClient();
     const { buildPick } = useBuild();
+    const { setIsPaused } = useDraftSuggestions();
     const [showSettings, setShowSettings] = createSignal(false);
 
     // Kept here, so auto push also works while another build is on screen.
@@ -41,6 +43,8 @@ export function ZenMode() {
 
     const showBuild = () =>
         currentDraftView().type === "builds" && buildPick() !== undefined;
+
+    createEffect(() => setIsPaused(!!lockedPick()));
 
     // A build whose champion left the draft falls back to the picks.
     createEffect(() => {

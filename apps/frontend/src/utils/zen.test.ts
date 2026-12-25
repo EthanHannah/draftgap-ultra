@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { Role } from "@draftgap/core/src/models/Role";
 import type { Suggestion } from "@draftgap/core/src/draft/suggestions";
 import { LolChampSelectChampSelectSession } from "../types/Lcu";
-import { lockInChampion } from "./lock-in";
 import {
     getActivePickAction,
     getBestPicks,
@@ -158,8 +157,8 @@ const session = (actions: object[], phase = "BAN_PICK") =>
         timer: { phase },
     }) as unknown as LolChampSelectChampSelectSession;
 
-describe("lock-in", () => {
-    test("is only possible during the user's own pick", () => {
+describe("the user's turn", () => {
+    test("is only during the user's own pick", () => {
         expect(getActivePickAction(session([action({})]))?.id).toBe(1);
         for (const other of [
             action({ isInProgress: false }),
@@ -172,53 +171,5 @@ describe("lock-in", () => {
         expect(
             getActivePickAction(session([action({})], "PLANNING")),
         ).toBeUndefined();
-    });
-
-    function client(before: object[], after = before, pickable = [103, 99]) {
-        const locked: [number, number][] = [];
-        return {
-            locked,
-            getSession: async () => session(locked.length ? after : before),
-            getPickableChampionIds: async () => pickable,
-            lockIn: async (actionId: number, championId: number) => {
-                locked.push([actionId, championId]);
-            },
-            wait: async () => {},
-        };
-    }
-
-    test("locks once and confirms it", async () => {
-        const c = client(
-            [action({})],
-            [action({ completed: true, championId: 103 })],
-        );
-        expect(await lockInChampion(103, c)).toBeUndefined();
-        expect(c.locked).toEqual([[1, 103]]);
-    });
-
-    test("sends nothing when the draft changed since the click", async () => {
-        const taken = (type: string) =>
-            action({
-                id: 2,
-                actorCellId: 7,
-                completed: true,
-                championId: 103,
-                type,
-            });
-        for (const c of [
-            client([action({ isInProgress: false })]),
-            client([action({}), taken("ban")]),
-            client([action({}), taken("pick")]),
-            client([action({})], undefined, [99]),
-        ]) {
-            expect(await lockInChampion(103, c)).toBeString();
-            expect(c.locked).toEqual([]);
-        }
-    });
-
-    test("reports a lock-in that League did not carry out", async () => {
-        const c = client([action({})]);
-        expect(await lockInChampion(103, c)).toContain("did not confirm");
-        expect(c.locked).toHaveLength(1);
     });
 });

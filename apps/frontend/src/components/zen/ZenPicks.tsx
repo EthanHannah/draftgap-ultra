@@ -1,18 +1,6 @@
-import {
-    createEffect,
-    createMemo,
-    createSignal,
-    on,
-    onCleanup,
-    Show,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, on, Show } from "solid-js";
 import { displayNameByRole } from "@draftgap/core/src/models/Role";
 import type { Suggestion } from "@draftgap/core/src/draft/suggestions";
-import {
-    getChampSelectSession,
-    getPickableChampionIds,
-    lockInChampion as sendLockIn,
-} from "../../api/lcu-api";
 import { useDataset } from "../../contexts/DatasetContext";
 import { useDraft } from "../../contexts/DraftContext";
 import { useDraftSuggestions } from "../../contexts/DraftSuggestionsContext";
@@ -22,16 +10,11 @@ import { useUser } from "../../contexts/UserContext";
 import { useMedia } from "../../hooks/useMedia";
 import { championTileUrl } from "../../utils/champion-art";
 import { championName } from "../../utils/i18n";
-import { lockInChampion } from "../../utils/lock-in";
 import { formatPercentage } from "../../utils/rating";
 import { championMatchesSearch } from "../../utils/search";
 import { getPickReason, getBestPicks, PODIUM_SIZE } from "../../utils/zen";
 import { ZenList } from "./ZenList";
 import { ZenPodium } from "./ZenPodium";
-
-// A lock-in cannot be undone. When the picks change just before a click, the
-// click was meant for the champion that stood there before.
-const SETTLE_MS = 600;
 
 type Slot = {
     championKey: string;
@@ -43,11 +26,8 @@ type Slot = {
 
 export type ZenPicksProps = {
     slots: Slot[];
-    /** Champion that is being locked in, or already is. */
-    chosenKey: string | undefined;
-    canLock: boolean;
-    isBanning: boolean;
-    onLock: (championKey: string) => void;
+    /** Champion that the user has locked in. */
+    lockedKey: string | undefined;
 };
 
 /** Everything before the lock-in: the best picks, or all of them. */
@@ -75,20 +55,7 @@ export function ZenPicks() {
         }),
     );
 
-    const [lockingKey, setLockingKey] = createSignal<string>();
-    const [lockError, setLockError] = createSignal<string>();
-    const [isSettling, setIsSettling] = createSignal(false);
-
-    // Until the next poll the client's own state does not know about a lock-in
-    // that just succeeded.
-    const [confirmedKey, setConfirmedKey] = createSignal<string>();
-    const lockedKey = () => clientLockedPick()?.championKey ?? confirmedKey();
-    // Someone can dodge while the picks are still on screen.
-    createEffect(
-        on(isInChampSelect, () => {
-            setConfirmedKey(undefined);
-        }),
-    );
+    const lockedKey = () => clientLockedPick()?.championKey;
     const isBanning = () => selection.type === "ban";
     const showList = () => showAllPicks() && !lockedKey();
 
@@ -132,7 +99,7 @@ export function ZenPicks() {
 
     const slots = createMemo<Slot[]>((previous) => {
         if (!isInChampSelect()) return [];
-        // Keep the old picks, not clickable, instead of flashing an empty page.
+        // Keep the old picks instead of flashing an empty page.
         const locked = lockedKey();
         if (locked && dataset()?.championData[locked]) {
             // Locked in from the League client, or swapped with a teammate.
@@ -141,7 +108,7 @@ export function ZenPicks() {
             if (slot && podium.includes(slot)) return podium;
             return [slot ?? createSlot(locked, "")];
         }
-        if (isCalculating() || lockingKey() || locked) return previous;
+        if (isCalculating() || locked) return previous;
         const limit = showAllPicks() ? undefined : PODIUM_SIZE;
         if (isBanning()) {
             return banSuggestions()
@@ -163,53 +130,7 @@ export function ZenPicks() {
         }).map(toSlot);
     }, []);
 
-    let settleTimeout: ReturnType<typeof setTimeout> | undefined;
-    const slotKeys = createMemo(() =>
-        slots()
-            .map((slot) => slot.championKey)
-            .join(),
-    );
-    createEffect(
-        on(slotKeys, () => {
-            clearTimeout(settleTimeout);
-            setIsSettling(true);
-            settleTimeout = setTimeout(() => setIsSettling(false), SETTLE_MS);
-        }),
-    );
-    onCleanup(() => clearTimeout(settleTimeout));
-
-    const canLock = () =>
-        isMyTurn() &&
-        !isBanning() &&
-        !isCalculating() &&
-        !isSettling() &&
-        !lockingKey() &&
-        !lockedKey();
-
-    const lockIn = async (championKey: string) => {
-        if (!canLock()) return;
-        setLockingKey(championKey);
-        setLockError(undefined);
-        try {
-            const problem = await lockInChampion(Number(championKey), {
-                getSession: getChampSelectSession,
-                getPickableChampionIds,
-                lockIn: sendLockIn,
-            });
-            if (problem) setLockError(problem);
-            else setConfirmedKey(championKey);
-        } catch (e) {
-            console.error("Could not lock in", e);
-            setLockError("Could not lock in. Pick in the League client");
-        } finally {
-            setLockingKey(undefined);
-        }
-    };
-
-    const chosenKey = () => lockingKey() ?? lockedKey();
-
     const text = (): [heading: string, detail: string] => {
-        if (lockingKey()) return [`Locking in ${name(lockingKey()!)}`, ""];
         if (!isInChampSelect()) {
             return [
                 "Waiting for champ select",
@@ -236,7 +157,7 @@ export function ZenPicks() {
         if (isMyTurn()) {
             return [
                 showAllPicks() ? "All picks" : "Your pick",
-                "Click a champion to lock it in",
+                "Pick in the League client",
             ];
         }
         return ["Not your turn yet", "These can change as others pick"];
@@ -246,16 +167,9 @@ export function ZenPicks() {
         get slots() {
             return slots();
         },
-        get chosenKey() {
-            return chosenKey();
+        get lockedKey() {
+            return lockedKey();
         },
-        get canLock() {
-            return canLock();
-        },
-        get isBanning() {
-            return isBanning();
-        },
-        onLock: (championKey) => void lockIn(championKey),
     };
 
     return (
@@ -264,7 +178,7 @@ export function ZenPicks() {
                 <h1 class="text-4xl font-medium">{text()[0]}</h1>
                 <p class="mt-1 min-h-7 text-lg text-neutral-400">{text()[1]}</p>
             </div>
-            <Show when={lockError() ?? error()}>
+            <Show when={error()}>
                 {(message) => (
                     <p
                         role="alert"

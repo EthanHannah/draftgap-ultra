@@ -9,7 +9,12 @@ impl BuildClient {
     pub fn new() -> Result<Self, reqwest::Error> {
         // Do not reuse the LCU client: it accepts League's self-signed certificate.
         Client::builder()
-            .timeout(Duration::from_secs(25))
+            // Pages normally take under a second, so a stuck one is asked again.
+            .connect_timeout(Duration::from_secs(3))
+            .timeout(Duration::from_secs(6))
+            // Separate connections, so that one bad connection cannot stall
+            // every page, and a retry gets a new one.
+            .http1_only()
             .redirect(Policy::none())
             .user_agent("DraftGap/4.4 (desktop build analysis)")
             .build()
@@ -132,7 +137,21 @@ pub async fn fetch_lolalytics_item_sets(
     fetch_url(&client, item_sets_url(&request)?).await
 }
 
+const FETCH_ATTEMPTS: usize = 3;
+
 async fn fetch_url(client: &BuildClient, url: tauri::Url) -> Result<String, String> {
+    let mut result = try_fetch_url(client, url.clone()).await;
+    for _ in 1..FETCH_ATTEMPTS {
+        // Matchups that nobody played do not have a page; that will not change.
+        if !matches!(&result, Err(error) if !error.contains("HTTP 4")) {
+            break;
+        }
+        result = try_fetch_url(client, url.clone()).await;
+    }
+    result
+}
+
+async fn try_fetch_url(client: &BuildClient, url: tauri::Url) -> Result<String, String> {
     let mut response = client.0.get(url).send().await.map_err(|_| {
         "Could not reach Lolalytics. Check your connection and try again.".to_string()
     })?;

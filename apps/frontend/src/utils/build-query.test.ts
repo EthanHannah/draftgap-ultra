@@ -7,9 +7,11 @@ import {
     BuildQueryKey,
     fetchWithFallback,
     getBuildPlaceholderData,
+    getDatasetId,
+    getRetryInterval,
 } from "./build-query";
 
-const dataset = { version: "16.17.1" } as Dataset;
+const dataset = getDatasetId({ version: "16.17.1" } as Dataset);
 const initialKey: BuildQueryKey = [
     "build",
     "current-patch",
@@ -90,7 +92,14 @@ describe("build updates during champ select", () => {
             ["build", "current-patch", "99", Role.Middle, {}, dataset],
             ["build", "current-patch", "103", Role.Support, {}, dataset],
             ["build", "30-days", "103", Role.Middle, {}, dataset],
-            ["build", "current-patch", "103", Role.Middle, {}, { ...dataset }],
+            [
+                "build",
+                "current-patch",
+                "103",
+                Role.Middle,
+                {},
+                getDatasetId({ version: "16.17.1" } as Dataset),
+            ],
             ["build", "current-patch", undefined, undefined, {}, dataset],
         ];
         for (const key of changes) {
@@ -102,6 +111,14 @@ describe("build updates during champ select", () => {
             getBuildPlaceholderData(undefined, undefined, initialKey),
         ).toBeUndefined();
     });
+});
+
+test("incomplete builds are loaded again a few times", () => {
+    const incomplete = { warnings: ["1 matchup is unavailable"] };
+    expect(getRetryInterval(incomplete, 1)).toBeGreaterThan(0);
+    expect(getRetryInterval(incomplete, 5)).toBe(false);
+    expect(getRetryInterval({ warnings: [] }, 1)).toBe(false);
+    expect(getRetryInterval(undefined, 0)).toBe(false);
 });
 
 describe("builds without enough games on the current patch", () => {

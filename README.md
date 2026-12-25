@@ -9,12 +9,19 @@ What differs from the original:
 - Matchup and duo statistics are trusted according to how much each role pair really varies, measured from the data, instead of one fixed amount.
 - Off-role picks with tiny samples are pulled toward what rare picks usually win.
 - Flex picks are scored for every valid role assignment, weighted by its likelihood. This applies to pick and ban suggestions.
-- The desktop app shows one thing at a time: your three best picks during the draft, then your build once all enemies have picked. Clicking a champion on your turn locks it in through the League client. The full list of picks is one click away.
+- The desktop app shows one thing at a time: your three best picks during the draft, then your build once all enemies have picked. You pick in the League client itself. The full list of picks is one click away.
 - Rarely played picks stay hidden unless you search for them in the full list, because their win rates mostly come from one-tricks.
 - The desktop app can download data for your own rank.
 - With a Riot API key in the desktop settings, suggestions also account for how you do on each champion and role in ranked solo queue. The key is stored unencrypted in the app data folder on your computer and only sent to Riot.
-- The build screen (desktop only, from Lolalytics statistics) pairs each rune with items that its players really build, and changes boots and items for the enemy champions. Item win rates count for little, because players who are already winning buy more of them.
+- The build screen (desktop only, from Lolalytics statistics) pairs each rune with items that its players really build, and changes boots and items for the enemy champions. Junglers also get their jungle item. Item win rates count for little, because players who are already winning buy more of them.
 - Runes and the build can be pushed to the League client, by button or automatically after locking in (off until you turn it on). DraftGap only uses one rune page, "DraftGap runes", and one item set, "DraftGap build", and replaces those each time.
+
+## Building the Windows app
+
+1. Install [Bun](https://bun.sh), [Rust](https://rustup.rs) and, from the [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), "Desktop development with C++".
+2. Double-click `build.bat`. The installer ends up in the `dist` folder. The first build takes several minutes, later ones reuse most of it.
+
+If it fails at `light.exe`, turn on the optional Windows feature "VBSCRIPT".
 
 ---
 

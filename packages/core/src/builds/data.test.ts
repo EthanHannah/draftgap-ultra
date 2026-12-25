@@ -4,6 +4,7 @@ import { fetchBuildData, partialDatasetFromLolalyticsData } from "./data";
 import {
     BuildRequest,
     LolalyticsBuildData,
+    NoBuildDataError,
     parseLolalyticsBuildPage,
 } from "./lolalytics";
 import { analyzeBuild } from "./analysis";
@@ -513,6 +514,37 @@ describe("desktop build orchestration", () => {
         client.clear();
     });
 
+    test("matchups without games are no reason to retry, slow ones are left for later", async () => {
+        const client = new QueryClient();
+        const data = dataset();
+        data.championData["1"] = { ...data.championData["103"], id: "Annie" };
+        const fetchWith = (
+            matchup: () => Promise<LolalyticsBuildData>,
+            deadline?: number,
+        ) =>
+            fetchBuildData(
+                client,
+                data,
+                "103",
+                Role.Middle,
+                new Map([[Role.Middle, "1"]]),
+                (request) =>
+                    request.matchupId ? matchup() : loadBuild(request),
+                undefined,
+                undefined,
+                deadline,
+            );
+        const none = await fetchWith(async () => {
+            throw new NoBuildDataError();
+        });
+        expect(none.warnings).toEqual([]);
+
+        const slow = await fetchWith(() => new Promise(() => {}), 5);
+        expect(slow.warnings).toHaveLength(1);
+        expect(slow.recommendations.options[0].page).toBeDefined();
+        client.clear();
+    });
+
     test("loads all path lengths separately and caches successful requests", async () => {
         const client = new QueryClient();
         let calls = 0;
@@ -548,7 +580,7 @@ describe("desktop build orchestration", () => {
             loadBuild,
             loadSets,
         );
-        expect(calls).toBe(2);
+        expect(calls).toBe(1);
         client.clear();
     });
 
@@ -591,7 +623,7 @@ describe("desktop build orchestration", () => {
             loadSets,
         );
         expect(retried.buildPaths?.dataRange).toBe("current-patch");
-        expect(calls).toBe(3);
+        expect(calls).toBe(2);
         client.clear();
     });
 
