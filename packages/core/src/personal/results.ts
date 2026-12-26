@@ -47,10 +47,12 @@ export const PERSONAL_PRIOR_GAMES = 150;
 const SHARED_BETWEEN_ROLES = 0.5;
 
 // What a champion costs the first time compared with the user's usual ones, and
-// how fast that fades. Large public samples put first games about 3 to 5 points
-// lower, with most of it gone after 10 to 20 games. Judged from those ranges.
-const FIRST_GAME_PENALTY = 0.04;
-const LEARNING_GAMES = 12;
+// how fast that fades. In large public samples the same player does about 6 to 7
+// points worse on a champion they hardly know, and still about 4 points worse
+// around the tenth game. Set a bit lower, because players also keep playing the
+// champions they happen to win on.
+const FIRST_GAME_PENALTY = 0.05;
+const LEARNING_GAMES = 25;
 // Mastery also counts normal games. A rough conversion; sources vary by half.
 const MASTERY_POINTS_PER_GAME = 750;
 // Below this the user knows the champion well enough to say nothing about it.

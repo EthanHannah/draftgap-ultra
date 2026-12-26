@@ -167,7 +167,7 @@ describe("personal results", () => {
         );
         const rating = (key: string) =>
             points(getPersonalResult(results, key, Role.Jungle)!.rating);
-        expect(rating(GRAVES)).toBeCloseTo(-4, 1);
+        expect(rating(GRAVES)).toBeCloseTo(-5, 1);
         expect(rating("b")).toBeCloseTo(0, 1);
 
         const learning = getPersonalResults(dataset, dataset, others, {
@@ -176,8 +176,9 @@ describe("personal results", () => {
         const partly = points(
             getPersonalResult(learning, GRAVES, Role.Jungle)!.rating,
         );
-        expect(partly).toBeLessThan(-1);
-        expect(partly).toBeGreaterThan(-2.5);
+        // About ten games in, most of it is still there.
+        expect(partly).toBeLessThan(-3);
+        expect(partly).toBeGreaterThan(-4);
 
         // Known from normal games, or mastery not loaded: nothing to say.
         for (const mastery of [{ [GRAVES]: 200_000 }, undefined]) {

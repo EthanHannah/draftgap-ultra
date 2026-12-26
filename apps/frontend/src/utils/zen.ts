@@ -118,15 +118,26 @@ export function getWantedChampionIds(
     );
 }
 
-/** Roles of teammates who have not shown yet what they want to play. */
-export function getUndecidedRoles(session: LolChampSelectChampSelectSession) {
-    return session.myTeam
-        .filter(
-            (player) =>
-                player.cellId !== session.localPlayerCellId &&
-                player.championId <= 0 &&
-                player.championPickIntent <= 0,
-        )
-        .map((player) => CLIENT_ROLES[player.assignedPosition])
-        .filter((role) => role !== undefined);
+// Teammates often change what they hover, and can ban its counters themselves.
+// Halfway between nothing and a locked pick; a judgement, not fitted to data.
+const HOVER_CERTAINTY = 0.5;
+
+/** How sure it is what each teammate plays: see `BanOptions`. */
+export function getTeammateCertainty(
+    session: LolChampSelectChampSelectSession,
+) {
+    const certainty = new Map<Role, number>();
+    for (const player of session.myTeam) {
+        const role = CLIENT_ROLES[player.assignedPosition];
+        if (role === undefined || player.cellId === session.localPlayerCellId) {
+            continue;
+        }
+        if (player.championId > 0) certainty.set(role, 1);
+        else
+            certainty.set(
+                role,
+                player.championPickIntent > 0 ? HOVER_CERTAINTY : 0,
+            );
+    }
+    return certainty;
 }

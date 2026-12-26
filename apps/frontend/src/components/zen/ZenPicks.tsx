@@ -31,7 +31,7 @@ import {
     getActiveAction,
     getBestPicks,
     getPickReason,
-    getUndecidedRoles,
+    getTeammateCertainty,
     getWantedChampionIds,
     PODIUM_SIZE,
 } from "../../utils/zen";
@@ -177,7 +177,7 @@ export function ZenPicks() {
         const wanted = getWantedChampionIds(champSelectSession);
         return getBans(
             picksToProtect(),
-            getUndecidedRoles(champSelectSession),
+            getTeammateCertainty(champSelectSession),
         ).filter(({ championKey }) => !wanted.has(Number(championKey)));
     });
 

@@ -7,7 +7,7 @@ import {
     getActiveAction,
     getBestPicks,
     getPickReason,
-    getUndecidedRoles,
+    getTeammateCertainty,
     PODIUM_SIZE,
 } from "./zen";
 
@@ -262,7 +262,7 @@ describe("lock-in", () => {
         expect(selected.locked).toEqual([]);
     });
 
-    test("knows which teammates have yet to choose", () => {
+    test("trusts a hover less than a locked pick", () => {
         const value = session([]);
         const player = (cellId: number, assignedPosition: string) => ({
             cellId,
@@ -279,7 +279,11 @@ describe("lock-in", () => {
                 player(7, ""),
             ],
         });
-        expect(getUndecidedRoles(value)).toEqual([Role.Middle]);
+        expect([...getTeammateCertainty(value)]).toEqual([
+            [Role.Jungle, 0.5],
+            [Role.Middle, 0],
+            [Role.Bottom, 1],
+        ]);
     });
 
     test("counts down from the moment League measured the time", () => {

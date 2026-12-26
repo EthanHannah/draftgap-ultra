@@ -132,7 +132,7 @@ export function createDraftSuggestionsContext() {
     /** The best bans, for a user who is likely to play one of these picks. */
     const getBans = (
         picks: ProtectedPicks["picks"],
-        contestedRoles: BanOptions["contestedRoles"],
+        certainty: BanOptions["certainty"],
     ) => {
         if (!isLoaded() || selection.type !== "ban" || !selection.team) {
             return [];
@@ -147,7 +147,7 @@ export function createDraftSuggestionsContext() {
         return getBanSuggestions(dataset()!, suggestions(), unavailable, {
             role: roleFilter(),
             protect: { interactions: dataset30Days()!, picks },
-            contestedRoles,
+            certainty,
         });
     };
 

@@ -1,6 +1,6 @@
 {
     "name": "@draftgap/frontend",
-    "version": "4.20.1",
+    "version": "4.20.2",
     "type": "module",
     "scripts": {
         "start": "bun x --bun vite",

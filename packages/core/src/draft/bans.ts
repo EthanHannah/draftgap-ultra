@@ -27,11 +27,14 @@ export type BanOptions = {
     /** Only bans for this role. */
     role?: Role;
     protect?: ProtectedPicks;
-    /** Roles where a teammate has yet to choose, just like the enemy. */
-    contestedRoles?: Role[];
+    /**
+     * How sure it is what each teammate plays, from 0 (has shown nothing) to 1.
+     * Roles that are not listed are certain.
+     */
+    certainty?: Map<Role, number>;
 };
 
-/** Champions the user is likely to play, all equally likely. */
+/** Champions the user is likely to play, the likeliest first. */
 export type ProtectedPicks = {
     /** The dataset with matchups. */
     interactions: Dataset;
@@ -41,13 +44,20 @@ export type ProtectedPicks = {
 // About 1% win rate. Smaller effects are not worth naming as the reason to ban.
 const MIN_COUNTER_RATING = 7;
 
+// How likely the user ends up on their first, second and third pick. A judgement:
+// the first is usually clearly ahead, but it can be banned or taken.
+const PICK_WEIGHTS = [0.7, 0.2, 0.1];
+
 /** How much this enemy is stronger into each of the user's picks than usual. */
 function getCounterRatings(
     { interactions, picks }: ProtectedPicks,
     enemy: Suggestion,
 ) {
-    return picks.map(({ championKey, role }) => ({
+    const weights = picks.map((_, i) => PICK_WEIGHTS[i] ?? 0);
+    const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+    return picks.map(({ championKey, role }, i) => ({
         championKey,
+        weight: weights[i]! / totalWeight,
         rating: -analyzeMatchup(
             interactions,
             role,
@@ -59,23 +69,43 @@ function getCounterRatings(
     }));
 }
 
+/** The part of an enemy's rating that depends on teammates who may change. */
+function getUncertainRating(
+    { championKey, role, draftResult }: Suggestion,
+    certainty: Map<Role, number>,
+) {
+    const doubt = (role: Role) => 1 - (certainty.get(role) ?? 1);
+    const strength =
+        draftResult.allyChampionRating.championResults.find(
+            (result) => result.championKey === championKey,
+        )?.rating ?? 0;
+    return draftResult.matchupRating.matchupResults.reduce(
+        (sum, { roleB, rating }) => sum + doubt(roleB) * rating,
+        doubt(role) * strength,
+    );
+}
+
 /**
  * Ranks bans by what they are worth: how often the enemy plays the champion,
  * times how much it lowers the win rate, also of the user's own picks.
  *
  * A teammate who has yet to choose is as likely to get a strong champion as the
  * enemy is. Banning it then costs both teams the same, so in those roles only
- * what the champion does against the user's team counts.
+ * what the champion does against the user's team counts. A hover lies in between:
+ * without that, one hovered support would fill the list with supports.
  */
 export function getBanSuggestions(
     dataset: Dataset,
     enemySuggestions: Suggestion[],
     unavailable: Set<string>,
-    { role, protect, contestedRoles = [] }: BanOptions = {},
+    { role, protect, certainty }: BanOptions = {},
 ) {
     // The user wants to be able to play these.
     const ownKeys = protect?.picks.map((pick) => pick.championKey) ?? [];
-    const counters = new Map<string, { championKey: string; rating: number }>();
+    const counters = new Map<
+        string,
+        ReturnType<typeof getCounterRatings>[number]
+    >();
     const suggestionsByRole = new Map<Role, Suggestion[]>();
     for (const s of enemySuggestions) {
         if (unavailable.has(s.championKey)) continue;
@@ -99,20 +129,22 @@ export function getBanSuggestions(
             const ratings = protect ? getCounterRatings(protect, s) : [];
             for (const counter of ratings) {
                 const best = counters.get(s.championKey);
-                if (counter.rating > (best?.rating ?? MIN_COUNTER_RATING)) {
+                if (
+                    counter.rating > MIN_COUNTER_RATING &&
+                    counter.rating * counter.weight >
+                        (best ? best.rating * best.weight : 0)
+                ) {
                     counters.set(s.championKey, counter);
                 }
             }
-            const total = ratings.reduce((sum, { rating }) => sum + rating, 0);
-            const ownStrength = contestedRoles.includes(role)
-                ? (s.draftResult.allyChampionRating.championResults.find(
-                      (result) => result.championKey === s.championKey,
-                  )?.rating ?? 0)
-                : 0;
+            const total = ratings.reduce(
+                (sum, { rating, weight }) => sum + rating * weight,
+                0,
+            );
             return ratingToWinrate(
                 winrateToRating(s.draftResult.winrate) -
-                    ownStrength +
-                    total / Math.max(1, ratings.length),
+                    (certainty ? getUncertainRating(s, certainty) : 0) +
+                    total,
             );
         });
         const expectedWinrate = winrates.reduce(

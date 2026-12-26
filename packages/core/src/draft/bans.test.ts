@@ -87,6 +87,7 @@ describe("getBanSuggestions", () => {
             mine: { [Role.Top]: 1000 },
             strong: { [Role.Top]: 1000 },
             counter: { [Role.Top]: 1000 },
+            filler: { [Role.Top]: 1000 },
         });
         const matchup = (key: string, enemy: string, winrate: number) => {
             dataset.championData[key]!.statsByRole[Role.Top].matchup[Role.Top][
@@ -109,6 +110,23 @@ describe("getBanSuggestions", () => {
             "counter",
             "mine",
         ]);
+
+        // A counter to the likeliest pick matters more than one to a backup.
+        const mine = { championKey: "mine", role: Role.Top };
+        const backup = { championKey: "strong", role: Role.Middle };
+        const getScore = (picks: { championKey: string; role: Role }[]) =>
+            getBanSuggestions(
+                dataset,
+                [
+                    suggestion("counter", Role.Top, 0.5),
+                    suggestion("filler", Role.Top, 0.5),
+                ],
+                new Set(),
+                { protect: { interactions: dataset, picks } },
+            )[0]!.score;
+        expect(getScore([mine, backup])).toBeGreaterThan(
+            2 * getScore([backup, mine]),
+        );
     });
 
     test("never bans what the user is likely to play", () => {
@@ -140,6 +158,10 @@ describe("getBanSuggestions", () => {
             result.draftResult.allyChampionRating = {
                 championResults: [{ championKey: key, rating: own }],
             } as DraftResult["allyChampionRating"];
+            result.draftResult.matchupRating = {
+                matchupResults: [],
+                totalRating: 0,
+            };
             return result;
         };
         const enemies = [
@@ -149,13 +171,41 @@ describe("getBanSuggestions", () => {
             withOwnRating("counter", 0.52, 0),
             withOwnRating("filler", 0.5, 0),
         ];
-        const getBest = (contestedRoles: Role[]) =>
+        const getBest = (certainty: [Role, number][]) =>
             getBanSuggestions(dataset, enemies, new Set(), {
-                contestedRoles,
+                certainty: new Map(certainty),
             })[0]!.championKey;
         expect(getBest([])).toBe("strong");
-        expect(getBest([Role.Top])).toBe("strong");
-        expect(getBest([Role.Middle])).toBe("counter");
+        expect(getBest([[Role.Top, 0]])).toBe("strong");
+        expect(getBest([[Role.Middle, 0]])).toBe("counter");
+    });
+
+    test("counts a matchup into a hovered champion for less", () => {
+        const dataset = createDataset({
+            counter: { [Role.Support]: 1000 },
+            filler: { [Role.Support]: 1000 },
+        });
+        const counter = suggestion("counter", Role.Support, 0.55);
+        counter.draftResult.allyChampionRating = {
+            championResults: [{ championKey: "counter", rating: 0 }],
+        } as unknown as DraftResult["allyChampionRating"];
+        counter.draftResult.matchupRating = {
+            matchupResults: [{ roleB: Role.Support, rating: 35 }],
+        } as DraftResult["matchupRating"];
+        const filler = suggestion("filler", Role.Support, 0.5);
+        filler.draftResult.allyChampionRating = {
+            championResults: [{ championKey: "filler", rating: 0 }],
+        } as unknown as DraftResult["allyChampionRating"];
+        filler.draftResult.matchupRating = {
+            matchupResults: [],
+            totalRating: 0,
+        };
+        const getScore = (certainty: number) =>
+            getBanSuggestions(dataset, [counter, filler], new Set(), {
+                certainty: new Map([[Role.Support, certainty]]),
+            })[0]!.score;
+        expect(getScore(0.5) / getScore(1)).toBeCloseTo(0.5, 1);
+        expect(getScore(0)).toBeCloseTo(0, 3);
     });
 
     test("renormalizes probabilities without unavailable champions", () => {
