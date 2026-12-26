@@ -1,5 +1,5 @@
-import { Role } from "../models/Role";
-import type { PersonalGame } from "./results";
+import { Role, ROLES } from "../models/Role";
+import type { PersonalDraft, PersonalGame } from "./results";
 
 export type RiotResponse = {
     status: number;
@@ -54,11 +54,13 @@ export function parseRiotId(riotId: string) {
     return { gameName, tagLine };
 }
 
-type MatchBody = {
+/** The part of a match that is read here. The real one is far larger. */
+export type MatchBody = {
     info?: {
         participants?: {
             puuid: string;
             championId: number;
+            teamId?: number;
             teamPosition?: string;
             win: boolean;
             gameEndedInEarlySurrender?: boolean;
@@ -66,13 +68,38 @@ type MatchBody = {
     };
 };
 
+type MatchParticipants = NonNullable<
+    NonNullable<MatchBody["info"]>["participants"]
+>;
+
+/** Champions in the order of `ROLES`, or null without one player per role. */
+function parseDraft(participants: MatchParticipants, teamId?: number) {
+    const getTeam = (isOwn: boolean) =>
+        ROLES.flatMap((role) => {
+            const players = participants.filter(
+                (p) =>
+                    (p.teamId === teamId) === isOwn &&
+                    ROLE_BY_POSITION[p.teamPosition ?? ""] === role,
+            );
+            return players.length === 1 ? [String(players[0].championId)] : [];
+        });
+    const team = getTeam(true);
+    const enemy = getTeam(false);
+    if (team.length !== ROLES.length || enemy.length !== ROLES.length) {
+        return null;
+    }
+    return { team, enemy } satisfies PersonalDraft;
+}
+
 export function parseMatch(body: MatchBody, puuid: string) {
-    const player = body.info?.participants?.find((p) => p.puuid === puuid);
+    const participants = body.info?.participants ?? [];
+    const player = participants.find((p) => p.puuid === puuid);
     if (!player || player.gameEndedInEarlySurrender) return null;
     return {
         championKey: String(player.championId),
         role: ROLE_BY_POSITION[player.teamPosition ?? ""],
         win: player.win,
+        draft: parseDraft(participants, player.teamId),
     } satisfies PersonalGame;
 }
 
@@ -88,11 +115,20 @@ function parseMastery(body: unknown) {
     ) satisfies ChampionMastery;
 }
 
+type ArchivedMatch = { puuid: string; body: MatchBody };
+
+/** Complete matches from earlier syncs. */
+export type MatchArchive = {
+    get: (matchId: string) => Promise<ArchivedMatch | undefined>;
+    set: (matchId: string, match: ArchivedMatch) => Promise<void>;
+};
+
 type Options = {
     fetch: RiotFetch;
     riotId: string;
     /** Results from earlier syncs, which are not requested again. */
     known: StoredGames;
+    archive?: MatchArchive;
     onProgress: (
         progress: RiotSyncProgress,
         games: StoredGames,
@@ -224,24 +260,48 @@ export async function syncRiotGames(options: Options) {
     for (const matchId of ids) {
         if (matchId in options.known) games[matchId] = options.known[matchId];
     }
-    const report = () =>
-        options.onProgress(
-            { loaded: Object.keys(games).length, total: ids.length },
-            { ...games },
-            mastery,
-        );
-    report();
+    // Games saved by older versions have no draft yet. They still count while
+    // the rest of them is loaded.
+    const missing = ids.filter(
+        (matchId) =>
+            games[matchId] === undefined ||
+            (games[matchId] !== null && games[matchId].draft === undefined),
+    );
 
-    for (const matchId of ids) {
-        if (matchId in games) continue;
-        const body = await get(cluster, [
+    const loadMatch = async (matchId: string) => {
+        // The archive only saves time: without it, Riot has the same match.
+        const saved = await options.archive?.get(matchId).catch((err) => {
+            console.error(err);
+            return undefined;
+        });
+        checkCancelled();
+        if (saved) return parseMatch(saved.body, saved.puuid);
+        const body = (await get(cluster, [
             "lol",
             "match",
             "v5",
             "matches",
             matchId,
-        ]);
-        games[matchId] = body ? parseMatch(body as MatchBody, puuid) : null;
+        ])) as MatchBody | undefined;
+        if (!body) return null;
+        await options.archive
+            ?.set(matchId, { puuid, body })
+            .catch(console.error);
+        return parseMatch(body, puuid);
+    };
+
+    const report = () =>
+        options.onProgress(
+            { loaded: ids.length - missing.length, total: ids.length },
+            { ...games },
+            mastery,
+        );
+    report();
+
+    while (missing.length > 0) {
+        const matchId = missing[0];
+        games[matchId] = await loadMatch(matchId);
+        missing.shift();
         report();
     }
     return { games, mastery };

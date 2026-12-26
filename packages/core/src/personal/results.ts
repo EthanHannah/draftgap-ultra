@@ -1,15 +1,20 @@
 import { Dataset } from "../models/dataset/Dataset";
 import { Role, ROLES } from "../models/Role";
-import { analyzeChampion } from "../draft/analysis";
+import { analyzeChampion, analyzeDraft } from "../draft/analysis";
 import { CHAMPION_PRIOR_GAMES } from "../draft/prior";
 import type { Suggestion } from "../draft/suggestions";
 import { ratingToWinrate, winrateToRating } from "../rating/ratings";
+
+/** All ten champions of a game, each team in the order of `ROLES`. */
+export type PersonalDraft = { team: string[]; enemy: string[] };
 
 /** One of the user's own ranked games. */
 export type PersonalGame = {
     championKey: string;
     role?: Role;
     win: boolean;
+    /** Null when unknown, undefined when not loaded yet. */
+    draft?: PersonalDraft | null;
 };
 
 export type PersonalResult = {
@@ -64,9 +69,11 @@ const OWN_PICK_GAMES = 20;
 /**
  * Compares the user's results per champion and role with what they win on average.
  *
- * The champion's general strength is subtracted, because it is already part of
- * every suggestion: winning 52% on a champion that everyone wins 52% on says
- * nothing about the user.
+ * What anyone would win with the same draft is subtracted, because the draft is
+ * already part of every suggestion: winning 55% of drafts that are 55% good says
+ * nothing about the user. Otherwise a champion that the user only picks when it
+ * fits would get credit for those good drafts in every draft. Without the draft,
+ * the champion's general win rate is used instead.
  *
  * Games in other roles count for less than games in the role itself, and the
  * more games there are in the role, the less the other roles matter.
@@ -81,13 +88,21 @@ export function getPersonalResults(
     mastery?: Record<string, number>,
 ) {
     const expectedCache = new Map<string, number>();
-    const expectedWinrate = ({ championKey, role }: PersonalGame) => {
-        if (
-            role === undefined ||
-            !dataset.championData[championKey] ||
-            !fullDataset.championData[championKey]
-        )
-            return 0.5;
+    const toTeam = (championKeys: string[]) =>
+        new Map(ROLES.map((role, i) => [role, championKeys[i]]));
+    const expectedWinrate = ({ championKey, role, draft }: PersonalGame) => {
+        const isKnown = (key: string) =>
+            dataset.championData[key] && fullDataset.championData[key];
+        if (draft && [...draft.team, ...draft.enemy].every(isKnown)) {
+            const { winrate } = analyzeDraft(
+                dataset,
+                fullDataset,
+                toTeam(draft.team),
+                toTeam(draft.enemy),
+            );
+            if (Number.isFinite(winrate)) return winrate;
+        }
+        if (role === undefined || !isKnown(championKey)) return 0.5;
         const cacheKey = `${championKey}:${role}`;
         const cached = expectedCache.get(cacheKey);
         if (cached !== undefined) return cached;

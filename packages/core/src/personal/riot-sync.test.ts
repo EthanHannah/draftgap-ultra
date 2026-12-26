@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Role } from "../models/Role";
 import {
     MAX_GAMES,
+    MatchArchive,
     RiotFetch,
     RiotResponse,
     RiotSyncCancelled,
@@ -53,11 +54,12 @@ function setup(
             },
         });
     };
-    const run = (known: StoredGames = {}) =>
+    const run = (known: StoredGames = {}, archive?: MatchArchive) =>
         syncRiotGames({
             fetch,
             riotId: "Some One#EUW",
             known,
+            archive,
             onProgress: () => {},
             signal: controller.signal,
             now: () => time,
@@ -82,6 +84,7 @@ describe("riot sync", () => {
             championKey: "104",
             role: Role.Jungle,
             win: false,
+            draft: null,
         });
         expect(matchCalls().every((c) => c.cluster === "europe")).toBe(true);
         expect(calls[0].segments.slice(-2)).toEqual(["Some One", "EUW"]);
@@ -93,6 +96,63 @@ describe("riot sync", () => {
         delete known.EUW1_5;
         expect(Object.keys((await run(known)).games)).toHaveLength(120);
         expect(matchCalls().map((c) => c.segments.at(-1))).toEqual(["EUW1_5"]);
+    });
+
+    test("keeps complete matches and reads them before asking Riot", async () => {
+        const matches = new Map<string, unknown>();
+        const archive = {
+            get: async (id) => matches.get(id) as never,
+            set: async (id, match) => void matches.set(id, match),
+        } satisfies MatchArchive;
+        const { games } = await setup(5).run({}, archive);
+        expect(matches.size).toBe(5);
+
+        // Saved by a version that did not read the draft.
+        const known = Object.fromEntries(
+            Object.entries(games).map(([id, game]) => {
+                const { draft: _, ...old } = game!;
+                return [id, old];
+            }),
+        );
+        const again = setup(5);
+        expect((await again.run(known, archive)).games).toEqual(games);
+        expect(again.matchCalls()).toHaveLength(0);
+
+        // Without the archive, those games are requested once more.
+        const without = setup(5);
+        await without.run(known);
+        expect(without.matchCalls()).toHaveLength(5);
+    });
+
+    test("a broken archive does not stop the sync", async () => {
+        const fail = () => Promise.reject(new Error("disk full"));
+        const { games } = await setup(3).run({}, { get: fail, set: fail });
+        expect(Object.keys(games)).toHaveLength(3);
+    });
+
+    test("reads the draft in role order", () => {
+        const positions = ["UTILITY", "TOP", "MIDDLE", "JUNGLE", "BOTTOM"];
+        const participants = [200, 100].flatMap((teamId) =>
+            positions.map((teamPosition, i) => ({
+                puuid: `${teamId}-${teamPosition}`,
+                championId: teamId + i,
+                teamId,
+                teamPosition,
+                win: teamId === 100,
+            })),
+        );
+        const parse = (list: typeof participants) =>
+            parseMatch({ info: { participants: list } }, "100-JUNGLE");
+        expect(parse(participants)).toEqual({
+            championKey: "103",
+            role: Role.Jungle,
+            win: true,
+            draft: {
+                team: ["101", "103", "102", "104", "100"],
+                enemy: ["201", "203", "202", "204", "200"],
+            },
+        });
+        expect(parse(participants.slice(1))!.draft).toBeNull();
     });
 
     test("stays within 100 requests per 2 minutes and the game limit", async () => {

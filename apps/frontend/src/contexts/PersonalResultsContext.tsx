@@ -24,6 +24,7 @@ import {
     hasRiotKey,
     saveRiotKey,
 } from "../api/riot";
+import { clearMatchArchive, createMatchArchive } from "../utils/match-archive";
 import { useMedia } from "../hooks/useMedia";
 import { useDataset } from "./DatasetContext";
 import { useUser } from "./UserContext";
@@ -104,6 +105,7 @@ function createPersonalResultsContext() {
                 fetch: desktopRiotFetch,
                 riotId,
                 known,
+                archive: createMatchArchive(riotId),
                 signal: current.signal,
                 onProgress: (progress, games, mastery) => {
                     setSync("progress", progress);
@@ -147,6 +149,7 @@ function createPersonalResultsContext() {
         controller = undefined;
         await deleteRiotKey();
         await del(STORAGE_KEY);
+        await clearMatchArchive();
         batch(() => {
             setHasKey(false);
             setSaved(undefined);

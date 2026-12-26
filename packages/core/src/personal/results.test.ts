@@ -192,6 +192,40 @@ describe("personal results", () => {
         }
     });
 
+    test("good drafts do not count as being good at the champion", () => {
+        const data = createDataset({ [GRAVES]: 0.5, a: 0.5, b: 0.5 });
+        for (const [key, winrate] of [
+            ["good", 0.55],
+            ["even", 0.5],
+        ] as const) {
+            data.championData[key] = structuredClone(data.championData.a!);
+            for (const role of ROLES) {
+                const stats = data.championData[key].statsByRole[role];
+                stats.games = 1_000_000;
+                stats.wins = 1_000_000 * winrate;
+            }
+        }
+        const getRating = (ally: string) =>
+            getPersonalResult(
+                getPersonalResults(data, data, [
+                    ...play("a", 300, 150),
+                    ...play("b", 300, 150),
+                    ...play(GRAVES, 300, 195).map((game) => ({
+                        ...game,
+                        draft: {
+                            team: [ally, GRAVES, ally, ally, ally],
+                            enemy: Array<string>(5).fill("even"),
+                        },
+                    })),
+                ]),
+                GRAVES,
+                Role.Jungle,
+            )!.rating;
+        // 65% wins: far better than expected, unless the drafts were 70% good.
+        expect(points(getRating("even"))).toBeGreaterThan(5);
+        expect(points(getRating("good"))).toBeLessThan(0);
+    });
+
     test("re-ranks suggestions and leaves unplayed champions alone", () => {
         const data = createDataset({ [GRAVES]: 0.52, a: 0.51, b: 0.5 });
         const suggestions = getSuggestions(data, data, new Map(), new Map());
